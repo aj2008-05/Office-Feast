@@ -1,0 +1,384 @@
+# TESTING_PLAN.md
+
+# Office Feast – Testing Plan
+
+## 1. Overview
+
+This document defines the testing strategy for Office Feast.
+
+Testing will ensure that:
+- Employees can successfully register for events.
+- HR can manage events, registrations, and dishes.
+- Data is correctly stored and retrieved from DynamoDB.
+- The Python analysis engine produces accurate results.
+- Gemini answers questions using actual event information.
+- Authentication and access restrictions work correctly.
+- The application handles invalid inputs and errors safely.
+
+Testing will be performed throughout development rather than only after the application is completed.
+
+---
+
+## 2. Testing Categories
+
+The project will use five main categories of testing.
+
+| Testing Type | Purpose |
+|---|---|
+| Unit Testing | Test individual Python functions and React components. |
+| Integration Testing | Verify communication between frontend, backend, and AWS services. |
+| API Testing | Verify that API endpoints return the expected responses. |
+| Functional Testing | Test complete employee and HR workflows. |
+| Security Testing | Verify authentication, authorisation, and data protection. |
+
+---
+
+## 3. Backend Unit Testing
+
+**Technology:** Python `pytest`
+
+Individual backend functions will be tested independently.
+
+### Event Management
+
+Test cases:
+- Creating an event with valid information.
+- Rejecting an event with missing required fields.
+- Rejecting invalid event dates or times.
+- Generating unique event IDs.
+- Updating event information.
+- Rejecting invalid event statuses.
+
+### Employee Registration
+
+Test cases:
+- Accepting a valid attending registration.
+- Accepting a Not Attending registration.
+- Accepting a registration without a dish.
+- Accepting multiple dishes in one registration.
+- Rejecting missing employee names.
+- Rejecting invalid RSVP statuses.
+- Rejecting registrations for closed events.
+- Rejecting registrations after the deadline.
+- Rejecting registrations when event capacity is reached.
+
+### Dish Management
+
+Test cases:
+- Saving a valid dish.
+- Accepting multiple dishes for one registration.
+- Rejecting invalid serving counts.
+- Rejecting missing required dish information.
+- Updating dish information.
+- Deleting a dish.
+
+### Analysis Engine
+
+Test cases:
+- Correctly calculating the number of attending employees.
+- Correctly calculating total estimated servings.
+- Correctly calculating category distribution.
+- Identifying underrepresented food categories.
+- Identifying potentially similar dish names.
+- Identifying possible dietary conflicts using declared information.
+- Identifying possible allergen conflicts using declared information.
+- Handling events with no registrations.
+- Handling events with no submitted dishes.
+- Handling registrations where nobody is bringing food.
+
+The analysis engine must not treat an employee who is not bringing food as an incomplete registration.
+
+---
+
+## 4. Frontend Testing
+
+The React frontend will be tested to verify that the interface behaves correctly.
+
+### Employee Registration Form
+
+Test cases:
+- Displaying the correct event information.
+- Displaying the HR contact details.
+- Allowing employees to enter their names.
+- Allowing employees to select their RSVP status.
+- Allowing employees to choose whether they are bringing food.
+- Showing dish fields only when appropriate.
+- Allowing multiple dishes to be entered.
+- Displaying validation errors.
+- Displaying successful registration confirmation.
+- Displaying useful error messages when submission fails.
+- Working correctly on mobile screens.
+
+### HR Dashboard
+
+Test cases:
+- Displaying the HR login screen.
+- Allowing authenticated HR users to access the dashboard.
+- Displaying events and their statuses.
+- Creating new events.
+- Editing and closing events.
+- Displaying registrations and submitted dishes.
+- Updating or removing registrations and dishes.
+- Displaying analysis results.
+- Displaying outdated analysis warnings.
+- Allowing HR to update alert statuses.
+- Exporting event information as CSV.
+- Allowing HR to ask Gemini questions about an event.
+
+---
+
+## 5. API Testing
+
+API endpoints will be tested to verify that requests and responses follow `API_CONTRACT.md`.
+
+### Public API
+
+| Test | Expected Result |
+|---|---|
+| Retrieve an existing public event | Event details returned. |
+| Retrieve a nonexistent event | 404 error. |
+| Submit a valid registration | Registration saved successfully. |
+| Submit an invalid registration | 400 error. |
+| Register for a closed event | Registration rejected. |
+| Register after the deadline | Registration rejected. |
+| Register when capacity is full | Registration rejected. |
+| Access HR registration data without authentication | 401 or 403 error. |
+
+### HR API
+
+| Test | Expected Result |
+|---|---|
+| Create an event with valid authentication | Event created. |
+| Create an event without authentication | Request rejected. |
+| Retrieve event registrations | Correct registrations returned. |
+| Update a registration | Changes saved. |
+| Delete a dish | Dish removed. |
+| Run event analysis | Analysis result generated and saved. |
+| Retrieve latest analysis | Latest result returned. |
+| Update an alert | Alert status changed. |
+| Ask Gemini a question | Answer returned using event context. |
+
+---
+
+## 6. AWS Integration Testing
+
+The application will be tested against the actual AWS services used in the project.
+
+### Amazon API Gateway and AWS Lambda
+
+Verify:
+- API Gateway successfully invokes the Python Lambda function.
+- Correct HTTP methods and paths are configured.
+- Requests reach the correct backend handlers.
+- Responses are returned in the expected JSON format.
+- Backend errors are handled correctly.
+
+### Amazon DynamoDB
+
+Verify:
+- Events are saved and retrieved correctly.
+- Registrations are associated with the correct events.
+- Dishes are associated with the correct registrations.
+- Analysis results are stored successfully.
+- Global Secondary Indexes return the correct records.
+- Registration and dish creation behave correctly when database operations fail.
+
+### Amazon Cognito
+
+Verify:
+- HR users can log in.
+- Valid access tokens are accepted.
+- Invalid or expired tokens are rejected.
+- Unauthenticated users cannot access HR endpoints.
+- Public employee registration remains accessible without authentication.
+
+### AWS Amplify Hosting
+
+Verify:
+- The React application deploys successfully.
+- The deployed frontend can communicate with API Gateway.
+- The application works after refreshing a page.
+- Public registration links work when opened directly.
+- Production environment configuration is correct.
+
+---
+
+## 7. Gemini Integration Testing
+
+Gemini will be tested separately from the Python analysis engine.
+
+Test cases:
+- Asking questions about event attendance.
+- Asking questions about food category distribution.
+- Asking whether estimated servings are sufficient.
+- Asking about declared dietary and allergen conflicts.
+- Asking questions when no analysis has been performed.
+- Handling questions for events with incomplete information.
+- Handling Gemini API errors or unavailable service.
+- Ensuring Gemini does not invent event information.
+- Ensuring Gemini cannot modify event data.
+
+Python calculations must remain the source of truth for numerical analysis.
+
+Gemini is responsible for explaining available information, not independently calculating or inventing results.
+
+---
+
+## 8. Security Testing
+
+The following security checks must be performed:
+
+1. Verify that HR endpoints reject unauthenticated requests.
+2. Verify that public endpoints cannot retrieve private employee information.
+3. Verify that employees cannot access other employees' registration records.
+4. Verify that React does not contain AWS secret credentials or Gemini API keys.
+5. Verify that Gemini API keys are stored securely on the backend.
+6. Verify that users cannot access or modify another event's information through manipulated IDs.
+7. Verify that invalid request data is rejected.
+8. Verify that sensitive employee information is not unnecessarily written to logs.
+9. Verify that production API communication uses HTTPS.
+10. Verify that public endpoints have sensible rate limits.
+
+---
+
+## 9. End-to-End Functional Testing
+
+The following complete workflows must be tested.
+
+### Workflow A: HR Creates an Event
+
+1. HR opens the application.
+2. HR logs in.
+3. HR creates an event.
+4. The backend validates the event.
+5. The event is saved in DynamoDB.
+6. The event appears on the HR dashboard.
+7. HR obtains the event-specific public registration link.
+
+Expected result: The event is successfully created and available for employee registration when its status is Open.
+
+### Workflow B: Employee Registers
+
+1. HR shares the registration link.
+2. An employee opens the link.
+3. The application retrieves public event details.
+4. The employee enters their information.
+5. The employee selects an RSVP status.
+6. The employee optionally submits one or more dishes.
+7. The frontend sends the registration request.
+8. The backend validates the information.
+9. The registration and dishes are saved in DynamoDB.
+10. The employee receives an on-screen confirmation.
+
+Expected result: The registration appears on the HR dashboard with the correct information.
+
+### Workflow C: HR Analyses an Event
+
+1. HR opens an event.
+2. HR views registrations and dishes.
+3. HR selects Analyse Event.
+4. The backend retrieves event data.
+5. The Python analysis engine processes the data.
+6. Analysis results are saved in DynamoDB.
+7. The HR dashboard displays findings and alerts.
+8. HR reviews the results.
+
+Expected result: The dashboard displays the latest analysis correctly.
+
+### Workflow D: HR Uses Gemini
+
+1. HR opens the event assistant.
+2. HR enters a question.
+3. The frontend sends the question to the backend.
+4. The backend retrieves relevant event information and analysis results.
+5. The backend sends the context to Gemini.
+6. Gemini generates an answer.
+7. The backend returns the answer.
+8. The frontend displays the response.
+
+Expected result: Gemini provides an answer grounded in the event's actual data.
+
+### Workflow E: HR Updates Event Data
+
+1. HR modifies a registration or dish.
+2. The backend saves the change.
+3. The event's previous analysis is marked outdated.
+4. The dashboard displays an outdated analysis warning.
+5. HR runs Analyse Event again.
+6. The latest analysis replaces the previous one as the default displayed result.
+
+Expected result: The dashboard clearly distinguishes current analysis from outdated analysis.
+
+---
+
+## 10. Test Data
+
+Development and testing will use sample event data.
+
+Example test scenarios:
+
+| Scenario | Expected Behaviour |
+|---|---|
+| Event with 20 attendees and sufficient food | Analysis identifies adequate estimated servings. |
+| Event with many attendees but few dishes | Analysis flags possible food shortage. |
+| Event with no dessert submissions | Analysis flags an underrepresented category if applicable. |
+| Event with several similar dish names | Analysis flags possible duplicates for HR review. |
+| Employee declares a peanut allergy and a dish declares peanuts | Analysis flags a potential conflict. |
+| Event with no registrations | Analysis handles empty data correctly. |
+| Event with no food contributions | Analysis handles zero dishes correctly. |
+| Event with no maximum participant limit | Registration is not rejected due to capacity. |
+
+Allergy and dietary findings are based only on information declared by employees and dish submitters. The application must not claim to guarantee food safety.
+
+---
+
+## 11. Testing Tools
+
+| Tool | Purpose |
+|---|---|
+| `pytest` | Python backend unit tests. |
+| `unittest.mock` | Mocking AWS and external API dependencies. |
+| Postman | Manual API testing. |
+| Browser Developer Tools | Frontend debugging and network inspection. |
+| React Testing Library | React component testing where useful. |
+| AWS CloudWatch | Lambda logs and error monitoring. |
+| GitHub | Version control and review of changes. |
+
+Automated testing should focus first on backend validation, registration workflows, and the Python analysis engine.
+
+---
+
+## 12. Testing Completion Criteria
+
+The application will be considered ready for demonstration when:
+
+- HR can log in successfully.
+- HR can create and manage events.
+- Employees can register through public event links.
+- Employees can register without submitting a dish.
+- Multiple dishes can be submitted under one registration.
+- Registration and dish information is correctly stored in DynamoDB.
+- HR can view and manage registrations and dishes.
+- The Python analysis engine produces the expected findings for test scenarios.
+- Outdated analysis is clearly indicated.
+- Gemini can answer questions using actual event information.
+- HR-only endpoints are protected.
+- CSV export works.
+- The application handles common invalid inputs and service failures gracefully.
+- The deployed application works through its public URL.
+
+---
+
+## 13. Out of Scope for Initial Testing
+
+The initial version will not include testing for:
+
+- Employee account authentication.
+- Automated email or WhatsApp notifications.
+- Seating allocation.
+- Oven and reheating schedules.
+- Persistent Gemini conversation history.
+- Large-scale load testing.
+- Advanced analytics across historical events.
+
+These are excluded because they are not part of the initial MVP.
