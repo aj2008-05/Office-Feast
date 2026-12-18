@@ -2,8 +2,7 @@
 
 **Project:** Office Feast  
 **Document:** Product Requirements and MVP Scope  
-**Version:** 2.0  
-**Status:** Proposed — Simplified MVP
+**Status:** MVP implementation baseline
 
 ---
 
@@ -77,7 +76,7 @@ Only authenticated and authorised HR users can access the management dashboard.
 
 HR permissions must be checked by the backend.
 
-Multiple authorised HR users can manage the same event.
+The MVP serves one organisation. Admin-provisioned members of the Cognito `HR` group share access to all events in that deployment. Public sign-up is disabled. Keep different organisations in separate deployments.
 
 Employee authentication is not required.
 
@@ -101,7 +100,9 @@ Each event must contain:
 - Optional HR contact phone number (`organiserPhone`)
 - Optional maximum participant count
 
-All relevant event information must be displayed on the employee registration page.
+Display only the public fields in section 5.1. Keep capacity and internal metadata on the HR dashboard.
+
+Use `Asia/Kolkata` (IST, UTC+05:30) for the single office. Interpret `eventDate` (`YYYY-MM-DD`), `startTime` and `endTime` (`HH:mm`, 24-hour) in that zone. Require a real calendar date and same-day start before end. Label times with the office zone even on devices elsewhere. Convert the deadline from office time to a UTC instant ending in `Z` before submission and back for display. For example, 12 January 2027 at 23:30 IST is `2027-01-12T18:00:00Z`. Require the deadline to precede event start.
 
 Employees should not need to contact HR to discover basic information such as the date, time, venue, or registration deadline.
 
@@ -114,14 +115,20 @@ Events have the following statuses:
 - **Closed:** New registrations and dish submissions are disabled.
 - **Completed:** Event has taken place and is retained for historical reference.
 
-HR can create, edit, open, close, and complete events.
+| Current state | Allowed next state | HR actions |
+|---|---|---|
+| New | `Draft` by default or `Open` | Supply the full event form. |
+| `Draft` | `Open` | Edit or delete. Public GET returns 404. |
+| `Open` | `Closed` | Edit and manage contributions. Close before deleting. |
+| `Closed` | `Open` or `Completed` | Edit, correct submissions or delete after confirmation. |
+| `Completed` | None | Read-only archive. Allow viewing, CSV and read-only assistant questions. |
 
-New events default to `Draft` unless HR selects another valid status. Completed events remain available for historical reference until deleted.
+Opening or reopening requires a future deadline. Expiry stops public submissions without changing status. Completion requires the event end time to have passed or been reached. Reject all unlisted transitions including same-state updates. Use the status endpoint for transitions. HR may run analysis and update alert statuses only in `Open` or `Closed`. Review stale results before completion because the archive cannot be rerun. Require explicit confirmation for every event deletion.
 
 ### 4.3 Registration Links
 
-- Each event receives a unique registration URL.
-- HR can copy and share the URL.
+- React builds the public URL from the configured frontend origin and `/register/{eventId}`. Use an unguessable server-generated ID. This browser path is distinct from the HTTP API.
+- HR can copy and share the URL once registration opens. Closed, expired and completed links display event details with submissions disabled.
 - The link opens the event information and registration page.
 - The registration page displays the event's relevant details.
 - Employees can submit the form without logging in.
@@ -193,19 +200,21 @@ Use these exact category values in forms, API requests, storage and analysis:
 5. Beverages
 6. Snacks
 
-`dietaryClassification` is a list of strings, even for a single selection. The initial labels are:
+`dietaryClassification` is an array with exactly one label. Use a single-select control and preserve the array on the wire.
 
 - Vegetarian
 - Non-vegetarian
 - Vegan
 - Other / Not specified
 
+Use free-text tags for `dietaryPreferences`, `allergies`, `ingredients` and `declaredAllergens`. Allow suggestions and custom entries. Trim, collapse whitespace and remove case-insensitive duplicates, preserving the first spelling. Require at least one ingredient. An empty allergen list means no declaration and gives no assurance of safety. Submit up to ten dishes per registration.
+
 ### 5.4 Registration Rules
 
 - Submitting a registration does not require submitting a dish.
 - Employees can RSVP without contributing food.
 - Dish information is optional.
-- The form is available only while the event is open and before the registration deadline.
+- The form is available only while the event is open and before the registration deadline. The server clock decides whether a submission is on time.
 - At capacity, reject additional `Attending` registrations. `Not Attending` responses do not use a place and remain valid while registration is open before the deadline.
 - Employees receive an on-screen confirmation after successful submission.
 - Employees do not need an account or email verification.
@@ -214,7 +223,10 @@ The MVP does not provide employees with a self-service registration editing inte
 
 If an employee needs to correct or change a submission, they must contact HR. HR can make the necessary corrections through the management dashboard.
 
-Because employees are not authenticated, duplicate submissions may require HR review rather than relying on employee identity verification.
+- A `Not Attending` RSVP must have `bringingDish: false` and zero dishes. Clear hidden dish fields before sending the form and reject inconsistent payloads on the server.
+- Accept matching names as separate submissions when capacity permits. Flag matching normalised names and departments within an event for HR review, including two missing departments. Compare trimmed, whitespace-collapsed, case-insensitive values. Never disclose a match publicly or automatically merge employees. Count each accepted record until HR resolves it.
+- HR can correct existing submissions while Open or Closed, including after the public deadline. If dishes exist, remove them explicitly before changing intent to false or declining attendance. Reject the edit without modifying anything until then. When declining, send both fields together if intent was true. Removing the last dish preserves intent.
+- The public submission is the only way to add dishes. HR can edit or remove existing dishes. Deleting a registration after confirmation removes all its dishes. An employee needing a replacement submission should coordinate with HR while registration is open and capacity allows.
 
 ## 6. HR Dashboard
 
@@ -238,7 +250,7 @@ For each event, the dashboard displays:
 - Potential allergen conflicts
 - Recent registration activity
 
-All dashboard metrics must be based on actual stored event data.
+Count all accepted registrations for RSVP totals. Count food intent and dietary preferences among attending registrations only. Count each submitted dish once and sum its estimated servings. A person with intent and zero dishes counts toward intent only. Recent activity uses the five newest registrations by creation time. Show live counts from complete records separately from timestamped analysis. If no analysis exists, show an invitation to analyse where permitted.
 
 ### 6.2 Registration Management
 
@@ -291,12 +303,14 @@ The engine must perform calculations and rule-based checks independently of Gemi
 - Identify underrepresented categories.
 - Evaluate overall food distribution.
 
+For each of the six categories, zero dishes means missing. A positive count below half the six-category mean is underrepresented (`count * 12 < totalDishes`). Use dish counts, independent of serving size. With zero dishes show one summary instead of six warnings.
+
 ### 7.2 Dish Similarity Analysis
 
 - Identify potentially duplicate or similar dish submissions.
 - Flag similar dish names for HR review.
 
-Similar names must not automatically be treated as duplicate dishes.
+Normalise case, replace punctuation with spaces and collapse whitespace. Flag identical nonempty normalised names or pairs where the number of shared unique words divided by the number of unique words in either name combined is at least 0.8. Ignore empty word sets. Review each pair once. Never merge automatically.
 
 ### 7.3 Serving Sufficiency
 
@@ -305,7 +319,7 @@ Similar names must not automatically be treated as duplicate dishes.
 - Identify potential shortages.
 - Identify potential excess contributions.
 
-All serving calculations must be presented as estimates.
+For positive attendance, use one estimated serving per attendee as a simple comparison. Report below, equal or above attendance as possible shortage, matching estimate or possible surplus. With zero attendees report insufficient attendance data. The comparison cannot establish a balanced meal.
 
 ### 7.4 Dietary and Allergen Analysis
 
@@ -317,7 +331,7 @@ Compare:
 - Declared dish allergens.
 - Dish dietary classifications.
 
-Flag potential conflicts for HR review.
+Check only attending employees. Compare normalised allergy tags with complete ingredient and declared allergen tags using exact matches. Flag a Vegetarian preference against Non-vegetarian dishes and a Vegan preference against Vegetarian or Non-vegetarian dishes. Flag unspecified classifications for review when a dietary preference exists. For custom preferences without a defined rule, report that manual review is needed. Do not infer that a lack of matches establishes suitability.
 
 The system cannot guarantee food safety or detect undeclared ingredients and cross-contamination.
 
@@ -335,7 +349,7 @@ Not bringing food must never be treated as an incomplete registration.
 
 The engine can recommend:
 
-- Additional food categories.
+- Contributions to missing categories from the six supported options.
 - Categories requiring more contributions.
 - Potentially insufficient serving quantities.
 - Areas requiring HR attention.
@@ -350,13 +364,15 @@ HR initiates analysis using an **Analyse Event** action.
 
 The engine analyses the latest available event data.
 
-HR can rerun analysis whenever registrations or dish submissions change.
+HR can rerun analysis in Open or Closed events. Adding, editing or deleting a registration or dish makes earlier results outdated, even when the changed item was the last one.
 
 The dashboard must display the time of the latest analysis and indicate if the stored results are outdated.
 
 ### 7.8 Alert Management
 
 `findings` contains summary strings. Issues requiring review appear in `alerts` with `alertId`, `type`, `message` and `status`. New alerts start as `Pending`.
+
+Use `Category Imbalance`, `Similar Dishes`, `Serving Estimate`, `Dietary Review` or `Allergen Review` as alert types. Create one alert per type requiring review, up to five per run. Category gaps or underrepresentation, similar pairs, serving shortages and dietary or allergen review flags require alerts. Show a possible serving surplus as a finding only. With zero attendees, show a serving finding without an alert. Summarise counts and recommended HR checks without employee identities. Keep at most one summary string per type in findings. Limit each message and finding to 1,000 characters.
 
 HR can mark alerts as:
 

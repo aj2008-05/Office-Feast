@@ -50,7 +50,10 @@ Stores all information about events created by HR.
 | `maxParticipants` | Number | Optional maximum attendance limit. |
 | `status` | String | Draft, Open, Closed, or Completed. |
 | `createdAt` | String | Event creation timestamp. |
-| `updatedAt` | String | Last update timestamp. |
+| `updatedAt` | String | Monotonic timestamp for event and related writes. |
+| `attendanceCount` | Number | Internal count of Attending RSVPs, initially zero. |
+| `dataUpdatedAt` | String | Internal source timestamp, initially equal to creation time. |
+| `deletingAt` | String | Internal deletion marker, absent during normal use. |
 
 ### Example
 
@@ -69,7 +72,9 @@ Stores all information about events created by HR.
       "maxParticipants": 100,
       "status": "Open",
       "createdAt": "2026-12-18T10:00:00Z",
-      "updatedAt": "2026-12-18T10:30:00Z"
+      "updatedAt": "2026-12-18T12:00:00Z",
+      "attendanceCount": 40,
+      "dataUpdatedAt": "2026-12-18T11:30:00Z"
     }
 
 ### Important rules
@@ -79,6 +84,24 @@ Stores all information about events created by HR.
 - Employees can access public event information using the event-specific registration link.
 - Registration is accepted only for `Open` events before the UTC deadline.
 - If a participant limit is configured, the backend must check capacity before accepting an attending registration.
+
+---
+
+### Consistent writes
+
+Only Lambda can set the three internal fields above. Apply these rules to normal operations. Event cleanup follows the separate deletion procedure below. Exclude them from event responses. The count in an analysis record is a historical snapshot, separate from the live event counter.
+
+1. For a new event require an unused ID. For later writes read the parent and any edited records consistently. Validate event state, deadline where applicable and parent relationships. Condition the write on the original `Events.updatedAt`, event existence and absence of `deletingAt`. Generate a strictly later UTC timestamp for each successful mutation. Compare timestamps as instants. Persist sort keys with fixed microsecond precision, padding whole seconds with `.000000` so that lexical order matches chronological order. Examples omit zero fractions.
+2. In one DynamoDB transaction, write the registration and dishes together with one parent update. For edits and deletes, combine the changed or deleted records and parent update the same way. Deleting a registration includes all its dishes. Derive the attendance delta from old and new RSVP states, counting an absent registration as zero. Check the resulting count remains nonnegative and within any limit, including when HR lowers it. On contention re-read and validate before retrying. Return the applicable conflict or `DATA_CHANGED` after bounded retries. Never confirm a partial write.
+3. Advance `updatedAt` for event edits, status changes, contribution changes, analysis runs and alert updates. Advance `dataUpdatedAt` only for registration or dish creation, edits or deletion. Those changes affect the analysis inputs. Changing a venue, status or alert cannot by itself invalidate an analysis.
+4. For a run, read a consistent set of registrations and dishes, capture the parent's `dataUpdatedAt`, then save the run conditionally against the original parent version. Retry from a fresh snapshot if it changed. Set `analysedAt` to the new parent update time. Compute `isOutdated` at read time by comparing the saved source timestamp with the parent's current `dataUpdatedAt`. Do not persist this boolean.
+5. Generate globally unique alert IDs. Locate the containing run among the selected event's analyses. Verify event, run and alert ID and conditionally update only that status and the parent version. Preserve all other alerts and findings.
+
+Use indexes for ordinary lookups. Index results alone cannot establish a complete current snapshot. For this small MVP, use paginated strongly consistent base table reads filtered by event or registration when completeness matters, including analysis, immediate post-write lists, exports and cascading deletes. Recheck the parent version around multi-page reads and retry on change. Do not use an index count to enforce capacity.
+
+### Event deletion
+
+Conditionally set `deletingAt` and advance `updatedAt` on a deletable event before cleanup. Hide it from lists, return 404 to public reads and submissions, and block other HR operations with 409 `EVENT_LOCKED` except a repeated event DELETE. Delete dishes, registrations and analysis runs in batches. Retry unprocessed items and verify that no children remain before deleting the parent. If interrupted, retain the marker and return 503 when possible. Repeating DELETE resumes cleanup. Report success only after removal. A subsequent request for an absent event returns 404.
 
 ---
 
@@ -130,7 +153,7 @@ Stores employee registration and RSVP information.
 - Dietary preferences and allergies are optional.
 - An employee who is not bringing food is still considered fully registered.
 - Employees cannot directly edit their registrations in the initial version.
-- HR can review and modify registrations through the HR dashboard.
+- HR can review registrations and modify them in Open or Closed events. Declining requires false intent and zero dishes.
 - The backend should validate registration data before saving it.
 
 ### Database Index
@@ -166,7 +189,7 @@ One employee registration can have multiple associated dishes.
 | `ingredients` | List | Declared ingredients. |
 | `declaredAllergens` | List | Declared allergens. |
 | `estimatedServings` | Number | Estimated number of servings. |
-| `dietaryClassification` | List | Classification labels from [Project specification, section 5.3](PROJECT_SPEC.md#53-dish-submission). |
+| `dietaryClassification` | List | Exactly one label from [Project specification, section 5.3](PROJECT_SPEC.md#53-dish-submission). |
 | `notes` | String | Optional additional information. |
 | `createdAt` | String | Submission timestamp. |
 | `updatedAt` | String | Last update timestamp. |
@@ -194,7 +217,7 @@ One employee registration can have multiple associated dishes.
 - A registration can have zero, one, or multiple dishes.
 - Dish submission is optional.
 - Dish information must be validated by the backend.
-- HR can view, edit, or remove dish submissions.
+- HR can review dishes and correct or remove them under the [event lifecycle rules](PROJECT_SPEC.md#42-event-status).
 - Similar dish names should be flagged for HR review rather than automatically merged.
 
 ### Database Indexes
@@ -223,7 +246,7 @@ Used to retrieve all dishes submitted under a particular registration.
 
 Stores results produced by the Python analysis engine.
 
-An analysis result represents one execution of the Analyse Event operation.
+An analysis result represents one execution of the Analyse Event operation. Apply the [analysis rules](PROJECT_SPEC.md#7-python-analysis-engine) to every execution.
 
 The example below summarises a larger event. The registration and dish examples above show just one submission from that event.
 
@@ -253,19 +276,19 @@ The example below summarises a larger event. The registration and dish examples 
         "Starters": 2,
         "Main Course": 5,
         "Rice and Breads": 4,
-        "Desserts": 3,
+        "Desserts": 1,
         "Snacks": 4,
         "Beverages": 2
       },
       "findings": [
-        "Dessert options are relatively limited.",
+        "Desserts are underrepresented.",
         "Estimated servings exceed confirmed attendance."
       ],
       "alerts": [
         {
           "alertId": "alert_001",
           "type": "Category Imbalance",
-          "message": "Dessert options may be insufficient.",
+          "message": "Review the single Desserts contribution.",
           "status": "Pending"
         }
       ],
@@ -277,7 +300,7 @@ The example below summarises a larger event. The registration and dish examples 
 - Analysis is initiated manually by HR.
 - Every analysis execution creates a new analysis result.
 - The latest analysis is displayed by default.
-- Retain earlier results until the event is deleted.
+- Retain earlier results until the event is deleted. Completed events and their results are read-only.
 - Alerts start as `Pending`. HR can mark them `Reviewed`, `Resolved` or `Ignored`.
 - Changing an alert status preserves the original message, type and source records.
 - If event registrations or dishes change after analysis, the dashboard must indicate that the analysis is outdated.

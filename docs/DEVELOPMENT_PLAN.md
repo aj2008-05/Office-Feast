@@ -2,8 +2,7 @@
 
 **Project:** Office Feast  
 **Document:** Development Roadmap and Implementation Sequence  
-**Version:** 1.0  
-**Status:** Proposed — Ready for Review
+**Status:** MVP implementation baseline
 
 ---
 
@@ -39,7 +38,7 @@ The application will use:
 
 ## 3. Development Phases
 
-The ten phases below describe the whole project. Frontend planning stages are local milestones and do not change this sequence. Any mock responses must match the [API contract](API_CONTRACT.md). Resolve open contract decisions with the project owner before relying on them.
+The ten phases below describe the whole project. Frontend planning stages are local milestones and do not change this sequence. Any mock responses must match the [API contract](API_CONTRACT.md). Use [section 11](API_CONTRACT.md#11-integration-reference) for wire formats. Run the [shared scenarios](TESTING_PLAN.md#14-shared-contract-scenarios) against mocks and handlers before integration.
 
 ### Phase 1 — Project Foundation
 
@@ -52,7 +51,7 @@ Tasks:
 - Establish the backend folder structure.
 - Establish the frontend folder structure.
 - Configure environment variables.
-- Agree on Git ignore rules for Python, frontend dependencies, build outputs and local secrets with the owner.
+- Verify ignore rules for Python, frontend dependencies, build outputs and local secrets. Obtain owner approval before modifying shared configuration.
 - Install required dependencies.
 - Create basic application entry points.
 - Verify that the frontend and backend can run locally.
@@ -75,7 +74,7 @@ Tasks:
 - Implement employee registration storage.
 - Implement dish submission storage.
 - Implement HR authentication and authorisation.
-- Establish event-level permissions.
+- Enforce the single-office Cognito `HR` group and check resource relationships.
 - Implement input validation.
 - Implement error handling.
 
@@ -120,7 +119,8 @@ Tasks:
 - Support multiple dishes per registration.
 - Validate required fields.
 - Accept registrations only for `Open` events before the deadline. Recheck attendance capacity on submission.
-- Confirm duplicate handling with the owner. Employee names alone do not establish identity.
+- Preserve same-name submissions. Show possible duplicates in the HR view using the [registration rules](PROJECT_SPEC.md#54-registration-rules).
+- Apply transactional capacity checks on public submissions and HR edits. Advance source timestamps on additions, changes and deletions.
 - Implement authorised HR listing, correction and deletion of registrations and dishes. Remove related dishes when deleting a registration.
 - Store registration and dish information.
 
@@ -134,14 +134,14 @@ Employees can submit their registration and optional dish information without au
 
 Tasks:
 
-- Create HR login page.
+- Add a sign-in entry point, managed login callback, access-denied view and logout.
 - Create HR dashboard layout.
 - Create event listing page.
 - Create event creation form.
 - Create event details page.
 - Create registration management interface.
 - Create dish management interface.
-- Add search and filters.
+- Add search, filters, duplicate review and full pagination.
 - Add event status controls and support copying the registration link.
 - Prepare the authorised registration and dish views needed for CSV export.
 - Require confirmation before deleting events.
@@ -164,7 +164,7 @@ Tasks:
 - Display dish submission fields conditionally.
 - Allow zero or more dishes when `bringingDish` is true and no dish entries when false.
 - Add dietary preference and allergy fields.
-- Add form validation.
+- Use office time for display and enforce the same validation as the API. Handle full capacity, deadlines and disabled links.
 - Display submission confirmation.
 
 Expected result:
@@ -219,7 +219,7 @@ HR can ask questions about an event and receive explanations based on stored inf
 Tasks:
 
 - Connect React frontend to backend endpoints.
-- Verify API request and response formats.
+- Compare all 19 operations with the contract, including error identifiers, empty states and pagination.
 - Test database operations.
 - Test HR authentication.
 - Test public registration access.

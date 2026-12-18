@@ -113,7 +113,7 @@ Test cases:
 ### HR Dashboard
 
 Test cases:
-- Displaying the HR login screen.
+- Opening Cognito managed login, verifying the callback and clearing session data on logout or expiry.
 - Allowing authenticated HR users to access the dashboard.
 - Displaying events and their statuses.
 - Creating new events.
@@ -153,7 +153,7 @@ API endpoints will be tested to verify that requests and responses follow `API_C
 | Create an event with valid authentication | Event created. |
 | Create an event without authentication | 401 error. |
 | Access an event without the required HR permission using a valid access token | 403 error. |
-| Delete an event after HR confirmation | Associated registrations, dishes and analysis history are removed. |
+| Delete a Draft or Closed event after HR confirmation | Associated registrations, dishes and analysis history are removed. |
 | Delete a registration | Its dishes are removed. |
 | Retrieve event registrations | Correct registrations returned. |
 | Update a registration | Changes saved. |
@@ -192,7 +192,7 @@ Verify:
 
 Verify:
 - HR users can log in.
-- Valid access tokens are accepted.
+- Valid access tokens for the correct client with `HR` membership are accepted. Reject ID tokens, invalid callback state and non-HR access.
 - Invalid or expired tokens are rejected.
 - Unauthenticated users cannot access HR endpoints.
 - Public employee registration remains accessible without authentication.
@@ -306,7 +306,7 @@ Expected result: Gemini provides an answer grounded in the event's actual data.
 
 ### Workflow E: HR Updates Event Data
 
-1. Add, edit or delete a registration or dish through an authorised workflow.
+1. Submit a new registration with optional dishes, or have HR edit or delete existing contributions.
 2. The backend saves the change.
 3. The event's previous analysis is marked outdated.
 4. The dashboard displays an outdated analysis warning.
@@ -325,11 +325,11 @@ Example test scenarios:
 
 | Scenario | Expected Behaviour |
 |---|---|
-| Event with 20 attendees and sufficient food | Analysis identifies adequate estimated servings. |
-| Event with many attendees but few dishes | Analysis flags possible food shortage. |
+| Event with 20 attendees and 20 estimated servings | Analysis reports a matching estimate without guaranteeing adequacy. |
+| Event with fewer estimated servings than attendees | Analysis flags possible food shortage. |
 | Event with no `Desserts` submissions | Analysis identifies the missing category. |
 | Event with several similar dish names | Analysis flags possible duplicates for HR review. |
-| Employee declares a peanut allergy and a dish declares peanuts | Analysis flags a potential conflict. |
+| Employee declares `Peanuts` and a dish declares `peanuts` | Analysis flags a potential conflict. |
 | Event with no registrations | Analysis handles empty data correctly. |
 | Event with no food contributions | Analysis handles zero dishes correctly. |
 | Event with no maximum participant limit | Registration is not rejected due to capacity. |
@@ -388,3 +388,40 @@ The initial version will not include testing for:
 - Advanced analytics across historical events.
 
 These are excluded because they are not part of the initial MVP.
+
+## 14. Shared contract scenarios
+
+These are acceptance tests to implement, not results from a running application. Antigravity should exercise the React views with mock responses. Codex should verify the same HTTP outcomes, stored records and rollback behaviour using Python tests. Use the [operation matrix](API_CONTRACT.md#operations) for routes and the [error identifiers](API_CONTRACT.md#error-identifiers) for failures.
+
+### Common fixture
+
+Use the event input from API section 4.1 with `maxParticipants` set to 2. Freeze time at `2027-01-12T17:59:59Z`. Start each independent scenario with an empty Open event unless the row specifies a different state. Use synthetic records only. For the contribution scenario submit the registration from section 3.2. For a second attending registration use:
+
+    {
+      "employeeName": "Sam",
+      "rsvpStatus": "Attending",
+      "bringingDish": false
+    }
+
+| Scenario | Expected result |
+|---|---|
+| Public access | Draft and missing GET return 404. Open, Closed and Completed GET return only the public fields. Only unexpired Open accepts submissions. |
+| Lifecycle | Draft → Open → Closed → Open succeeds before expiry. Open → Completed fails with `INVALID_TRANSITION`. Closed → Completed succeeds at event end. Editing a completed event returns `EVENT_LOCKED`. |
+| Office clock | A deadline entered as 23:30 IST is 18:00 UTC. Accept at the frozen time and reject exactly one second later with `REGISTRATION_CLOSED`, regardless of browser zone. |
+| Credentials | Missing or ID token returns 401. Valid access token outside HR returns 403. Two authorised HR users see the same event. |
+| Contributions | The two sample submissions give 2 registrations, 2 attending, 1 intending to bring food, 1 Main Course and 10 estimated servings. Each returns 201. |
+| Capacity race | With one place left, submit two attending requests concurrently. Exactly one succeeds. The other returns 409 `CAPACITY_FULL` with no child records. A decline still succeeds. |
+| Capacity changes | At capacity a decline cannot be edited into attendance. Deleting an attending RSVP frees exactly one place. Lowering capacity below current attendance fails. |
+| Matching names | Submit Sam twice while space remains. Preserve two IDs and show a possible duplicate only to HR. Never retry an uncertain POST automatically. |
+| Intent and decline | Accept true with zero dishes. Reject false with a dish or a decline with true. HR declining an RSVP with dishes receives `DISHES_EXIST`. Delete the dishes, then send both corrected fields. |
+| Classification | Accept `["Vegan"]`. Reject a scalar, an empty classification and a mixed selection. Deduplicate tags differing only by case or spacing. |
+| List boundaries | Request two records with `limit=1`. First response has an opaque token, second has null. Reject a cursor from another event. Refresh changed data before computing totals. |
+| CSV | One registration with two dishes plus one without yields three data rows. Escape embedded quotes and formula prefixes. Cancel export if page two fails or the event changes during collection. |
+| Empty analysis | Existing event without runs returns 200 with null for latest and an empty page for history. Unknown event returns 404. |
+| History | Run analysis, remove the only dish, then rerun. The first run is outdated, the second current and listed first. Updating an old alert preserves both freshness values. |
+| Alert isolation | An alert from another event returns 404 under this event. A valid update preserves message and type. Setting status back to Pending fails validation. |
+| Analysis boundaries | With one dish in a category out of 12 it is represented. With one out of 13 it is underrepresented. Compare servings to attendance independently of dish count. |
+| Privacy | Inspect the mocked Gemini request for names, individual health data and raw submissions. None should appear. Warn on stale data and clear chat on event change. |
+| Deletion recovery | Simulate an interrupted Closed event deletion. Block new writes, hide partial results and retry DELETE. Verify all children and the parent are removed before reporting success. |
+
+For each route also verify the exact success status and response fields, mandatory authentication where applicable and a representative failure. Exercise both normal JSON errors and gateway errors without the application envelope.

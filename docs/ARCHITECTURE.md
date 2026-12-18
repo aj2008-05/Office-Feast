@@ -2,8 +2,7 @@
 
 **Project:** Office Feast  
 **Document:** Technical Architecture and System Design  
-**Version:** 1.0  
-**Status:** Proposed — Ready for Review
+**Status:** MVP implementation baseline
 
 ---
 
@@ -82,7 +81,7 @@ API Gateway receives HTTP requests from the React frontend and routes them to th
 
 It handles:
 
-- HR management requests.
+- HR management requests including registration and dish corrections.
 - Public event information requests.
 - Employee registrations with optional dishes.
 - Analysis requests.
@@ -129,7 +128,7 @@ DynamoDB stores:
 
 [Database schema](DATABASE_SCHEMA.md) defines the four tables and their indexes.
 
-The backend accesses DynamoDB through appropriate AWS SDK operations.
+The backend uses `boto3` and the [consistent write rules](DATABASE_SCHEMA.md#consistent-writes). The event record coordinates attendance, conditional mutations, analysis freshness and deletion recovery.
 
 The frontend must never connect directly to DynamoDB.
 
@@ -139,15 +138,13 @@ The frontend must never connect directly to DynamoDB.
 
 Amazon Cognito handles HR login and authentication.
 
-The authentication flow is:
+The MVP uses Cognito managed login with an admin-provisioned user pool for one organisation. Disable self-sign-up. Provide an app client for a browser without a client secret. Only members of the `HR` group can manage events. All members share the same event collection. The organiser's public email is contact information and grants no permissions.
 
-1. HR opens the login page.
-2. HR enters login credentials.
-3. Cognito authenticates the user.
-4. The frontend receives authentication tokens.
-5. The frontend includes the access token in protected API requests.
-6. The API Gateway JWT authoriser validates the Cognito access token.
-7. The backend checks whether the HR user is authorised to perform the requested operation.
+1. React sends HR to Cognito managed login using the authorisation code flow with PKCE, a fresh state value and an allowed callback URI.
+2. Cognito handles sign-in and password challenges. React checks state, exchanges the code using the verifier and keeps tokens out of URLs and logs. Keep tokens in memory and require sign-in again on expiry.
+3. React sends the access token as `Authorization: Bearer <token>` on HR API calls. Never send an ID token in its place.
+4. Configure the API Gateway JWT authoriser for the office user pool issuer and app client. Lambda checks the verified claims for `token_use=access`, the expected client and `HR` membership in `cognito:groups`. Reject invalid credentials with 401 and insufficient rights with 403. Derive parent events from stored records and verify relationships on every operation.
+5. On logout clear tokens, private cached data and chat, then end the Cognito session. On 401 clear local session data and return to login. On 403 show access denied.
 
 Employees do not use Cognito authentication.
 
@@ -182,7 +179,7 @@ The flow is:
 1. HR submits a question through the React dashboard.
 2. API Gateway forwards the request to Lambda.
 3. Lambda retrieves the relevant event information and analysis results.
-4. Lambda constructs the context for Gemini.
+4. Lambda selects aggregate figures and advisory summaries, excluding identifiable employee information, individual health data and raw submissions. Treat user input as data and keep the assistant read-only.
 5. The backend sends the request to Gemini.
 6. Gemini generates a response.
 7. Lambda returns the response to the frontend.
@@ -223,7 +220,7 @@ All database operations are performed by the backend.
 7. Lambda stores the event in DynamoDB.
 8. Lambda returns the generated `eventId`.
 9. React displays the new event.
-10. HR can copy the generated registration link.
+10. If the event is Draft, HR opens it using the status endpoint. React then offers the public registration link for copying.
 
 ### 4.2 Employee Registration
 
@@ -231,7 +228,7 @@ All database operations are performed by the backend.
 2. React requests the public event information.
 3. API Gateway routes the request to Lambda.
 4. Lambda retrieves the relevant event from DynamoDB.
-5. React displays the event details.
+5. React displays public details for available events. For missing or Draft events show a generic unavailable page. Stop before the form for Closed, Completed or expired events.
 6. Employee fills out the registration form.
 7. React submits the registration information.
 8. Lambda validates the form, requires `Open` status and a future deadline, and checks capacity for `Attending` responses.
@@ -245,7 +242,7 @@ No employee authentication is required.
 
 1. HR authenticates through Cognito.
 2. HR opens an event.
-3. React requests event details, registrations, dishes and the latest analysis.
+3. React requests event details, all registration and dish pages, and the latest analysis. Apply the [pagination and consistency rules](API_CONTRACT.md#page-requests).
 4. API Gateway forwards the requests to Lambda.
 5. Lambda retrieves the required information from DynamoDB.
 6. Lambda returns structured data.
@@ -311,9 +308,9 @@ Protected operations include:
 - Running analysis.
 - Managing alerts.
 - Using the Gemini assistant.
-- Completing events.
+- Completing events under the [lifecycle rules](PROJECT_SPEC.md#42-event-status).
 
-The backend must validate permissions before performing these operations.
+The backend must validate permissions and enforce the event state before performing these operations. The frontend must apply the same [action restrictions](PROJECT_SPEC.md#42-event-status) when displaying controls.
 
 ## 6. Error Handling
 
@@ -335,7 +332,7 @@ The frontend must display understandable error messages rather than exposing int
 
 ## 7. Environment Variables and Secrets
 
-Sensitive information must remain on the backend.
+Service credentials must remain on the backend. Public Cognito configuration and the API base URL may be present in React.
 
 Examples include:
 
