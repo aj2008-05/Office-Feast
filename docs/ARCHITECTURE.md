@@ -7,7 +7,7 @@
 
 ---
 
-# 1. Architecture Overview
+## 1. Architecture Overview
 
 Office Feast follows a serverless web application architecture.
 
@@ -26,15 +26,15 @@ The backend handles application logic, database operations, analysis, authentica
 
 Employees use public registration pages without authentication. HR users authenticate before accessing management features.
 
-# 2. System Components
+## 2. System Components
 
-## 2.1 React Frontend
+### 2.1 React Frontend
 
 **Technology:** React
 
 The frontend provides two interfaces:
 
-### HR Interface
+#### HR Interface
 
 The HR interface allows authorised users to:
 
@@ -46,9 +46,9 @@ The HR interface allows authorised users to:
 - Run analysis.
 - Review alerts.
 - Interact with Gemini.
-- Export CSV reports.
+- Generate CSV reports in React from authorised event, registration and dish data. Include all records, protect cells against spreadsheet formula execution and report incomplete retrieval.
 
-### Employee Registration Interface
+#### Employee Registration Interface
 
 The public employee interface allows employees to:
 
@@ -64,7 +64,7 @@ Employees do not require accounts or authentication.
 
 The frontend must not contain AWS secret keys or the Gemini API key.
 
-## 2.2 AWS Amplify
+### 2.2 AWS Amplify
 
 **Purpose:** Frontend hosting.
 
@@ -74,7 +74,7 @@ It serves the same frontend application to both HR and employees.
 
 Different pages and operations are displayed according to the user's access and the requested event.
 
-## 2.3 Amazon API Gateway
+### 2.3 Amazon API Gateway
 
 **Purpose:** Backend API entry point.
 
@@ -84,17 +84,15 @@ It handles:
 
 - HR management requests.
 - Public event information requests.
-- Employee registration submissions.
-- Dish submission requests.
+- Employee registrations with optional dishes.
 - Analysis requests.
 - Gemini assistant requests.
-- CSV export requests.
 
 HR-only routes must use authentication through Amazon Cognito.
 
 Public registration routes must remain accessible without authentication while being restricted to registration-related operations.
 
-## 2.4 AWS Lambda
+### 2.4 AWS Lambda
 
 **Technology:** Python
 
@@ -116,7 +114,7 @@ For the initial MVP, the backend can use one Python Lambda deployment with a mod
 
 The application logic should be separated into modules rather than placing everything inside one large handler.
 
-## 2.5 Amazon DynamoDB
+### 2.5 Amazon DynamoDB
 
 **Purpose:** Persistent database.
 
@@ -129,13 +127,13 @@ DynamoDB stores:
 - Alert statuses.
 - Other required application metadata.
 
-The database design will be defined separately in `DATABASE_SCHEMA.md`.
+[Database schema](DATABASE_SCHEMA.md) defines the four tables and their indexes.
 
 The backend accesses DynamoDB through appropriate AWS SDK operations.
 
 The frontend must never connect directly to DynamoDB.
 
-## 2.6 Amazon Cognito
+### 2.6 Amazon Cognito
 
 **Purpose:** HR authentication.
 
@@ -148,12 +146,12 @@ The authentication flow is:
 3. Cognito authenticates the user.
 4. The frontend receives authentication tokens.
 5. The frontend includes the access token in protected API requests.
-6. API Gateway or the backend validates the token.
+6. The API Gateway JWT authoriser validates the Cognito access token.
 7. The backend checks whether the HR user is authorised to perform the requested operation.
 
 Employees do not use Cognito authentication.
 
-## 2.7 Python Analysis Engine
+### 2.7 Python Analysis Engine
 
 **Purpose:** Deterministic event analysis.
 
@@ -173,7 +171,7 @@ It produces structured analysis results for the HR dashboard.
 
 The analysis engine must not depend on Gemini to perform calculations.
 
-## 2.8 Google Gemini API
+### 2.8 Google Gemini API
 
 **Purpose:** Natural-language explanations and recommendations.
 
@@ -191,11 +189,11 @@ The flow is:
 
 Gemini does not connect directly to DynamoDB.
 
-Gemini does not independently modify event information or employee registrations.
+Gemini cannot modify event information or employee registrations.
 
 The API key must be stored securely and must never be exposed in the frontend.
 
-# 3. System Communication
+## 3. System Communication
 
 The application uses HTTP-based communication between the frontend and backend.
 
@@ -212,22 +210,22 @@ The general request flow is:
 
 All database operations are performed by the backend.
 
-# 4. Main Application Workflows
+## 4. Main Application Workflows
 
-## 4.1 HR Event Creation
+### 4.1 HR Event Creation
 
 1. HR logs in through Cognito.
-2. React obtains the authentication token.
+2. React obtains the Cognito access token.
 3. HR submits the event creation form.
 4. React sends the event information to API Gateway.
 5. API Gateway validates HR authentication.
 6. Lambda validates the event information.
 7. Lambda stores the event in DynamoDB.
-8. Lambda returns the created event information.
+8. Lambda returns the generated `eventId`.
 9. React displays the new event.
 10. HR can copy the generated registration link.
 
-## 4.2 Employee Registration
+### 4.2 Employee Registration
 
 1. Employee opens the unique event registration URL.
 2. React requests the public event information.
@@ -236,24 +234,24 @@ All database operations are performed by the backend.
 5. React displays the event details.
 6. Employee fills out the registration form.
 7. React submits the registration information.
-8. Lambda validates the event status and form data.
+8. Lambda validates the form, requires `Open` status and a future deadline, and checks capacity for `Attending` responses.
 9. Lambda stores the registration and optional dish information in DynamoDB.
 10. Lambda returns a success response.
 11. React displays a confirmation message.
 
 No employee authentication is required.
 
-## 4.3 HR Dashboard
+### 4.3 HR Dashboard
 
 1. HR authenticates through Cognito.
 2. HR opens an event.
-3. React requests event information and registrations.
+3. React requests event details, registrations, dishes and the latest analysis.
 4. API Gateway forwards the requests to Lambda.
 5. Lambda retrieves the required information from DynamoDB.
 6. Lambda returns structured data.
 7. React displays registrations, dishes, statistics, and event information.
 
-## 4.4 Event Analysis
+### 4.4 Event Analysis
 
 1. HR selects Analyse Event.
 2. React sends an authenticated analysis request.
@@ -264,7 +262,7 @@ No employee authentication is required.
 7. Lambda returns the analysis results.
 8. React displays findings and alerts.
 
-## 4.5 Gemini Assistant
+### 4.5 Gemini Assistant
 
 1. HR enters a question in the dashboard.
 2. React sends the question to the backend.
@@ -275,17 +273,17 @@ No employee authentication is required.
 7. Lambda returns the response.
 8. React displays the response.
 
-# 5. API Security and Access Control
+## 5. API Security and Access Control
 
 The application has two types of API operations.
 
-## 5.1 Public Operations
+### 5.1 Public Operations
 
 Public operations do not require authentication.
 
 They are restricted to:
 
-- Retrieving information intended to be displayed on an open event registration page.
+- Retrieving public event details for registration or indicating that registration is unavailable.
 - Submitting employee registrations.
 - Submitting optional dish information as part of registration.
 
@@ -298,7 +296,7 @@ Public endpoints must not expose:
 - Gemini management operations.
 - Event modification operations.
 
-## 5.2 Protected HR Operations
+### 5.2 Protected HR Operations
 
 HR operations require valid authentication.
 
@@ -307,9 +305,9 @@ Protected operations include:
 - Creating events.
 - Updating events.
 - Opening and closing events.
-- Viewing employee registrations.
-- Viewing dish submissions.
-- Exporting event data.
+- Deleting events and their associated records.
+- Viewing, editing and deleting registrations and dishes for authorised events.
+- Retrieving the data React uses for CSV export.
 - Running analysis.
 - Managing alerts.
 - Using the Gemini assistant.
@@ -317,7 +315,7 @@ Protected operations include:
 
 The backend must validate permissions before performing these operations.
 
-# 6. Error Handling
+## 6. Error Handling
 
 The backend must return meaningful error responses.
 
@@ -335,7 +333,7 @@ Examples include:
 
 The frontend must display understandable error messages rather than exposing internal backend errors.
 
-# 7. Environment Variables and Secrets
+## 7. Environment Variables and Secrets
 
 Sensitive information must remain on the backend.
 
@@ -351,7 +349,7 @@ Frontend configuration may contain public application URLs and other non-secret 
 
 No secret keys should be committed to GitHub.
 
-# 8. Deployment Architecture
+## 8. Deployment Architecture
 
 The intended deployment architecture is:
 
@@ -366,7 +364,7 @@ The frontend and backend are deployed independently.
 
 The frontend communicates with the deployed API Gateway URL.
 
-# 9. Architectural Constraints
+## 9. Architectural Constraints
 
 The following rules must be maintained:
 
@@ -381,14 +379,14 @@ The following rules must be maintained:
 9. All sensitive credentials must remain outside the frontend.
 10. Database operations must be handled by the backend.
 
-# 10. Future Scalability
+## 10. Future Scalability
 
 The architecture should allow future improvements without requiring a complete redesign.
 
 Possible future enhancements include:
 
 - Multiple specialised Lambda functions.
-- Advanced employee authentication.
+- Employee authentication.
 - Email notifications.
 - Persistent AI conversation history.
 - Advanced analytics.
@@ -398,4 +396,4 @@ These are not part of the initial MVP.
 
 ---
 
-**End of System Architecture**  
+**End of System Architecture**

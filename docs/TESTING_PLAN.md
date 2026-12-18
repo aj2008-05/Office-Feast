@@ -1,6 +1,4 @@
-# TESTING_PLAN.md
-
-# Office Feast – Testing Plan
+# Office Feast — Testing Plan
 
 ## 1. Overview
 
@@ -48,19 +46,21 @@ Test cases:
 - Generating unique event IDs.
 - Updating event information.
 - Rejecting invalid event statuses.
+- Defaulting to `Draft` when no status is provided.
 
 ### Employee Registration
 
 Test cases:
 - Accepting a valid attending registration.
-- Accepting a Not Attending registration.
+- Accepting a `Not Attending` registration.
 - Accepting a registration without a dish.
 - Accepting multiple dishes in one registration.
 - Rejecting missing employee names.
 - Rejecting invalid RSVP statuses.
-- Rejecting registrations for closed events.
-- Rejecting registrations after the deadline.
-- Rejecting registrations when event capacity is reached.
+- Rejecting submissions for `Draft`, `Closed` and `Completed` events.
+- Accepting an otherwise valid RSVP just before the UTC deadline and rejecting it at or after the deadline.
+- Rejecting additional `Attending` responses at capacity while accepting valid `Not Attending` responses.
+- Accepting zero dishes with `bringingDish` set to true and rejecting dish entries with it set to false.
 
 ### Dish Management
 
@@ -68,6 +68,7 @@ Test cases:
 - Saving a valid dish.
 - Accepting multiple dishes for one registration.
 - Rejecting invalid serving counts.
+- Checking that even one `dietaryClassification` label uses an array.
 - Rejecting missing required dish information.
 - Updating dish information.
 - Deleting a dish.
@@ -77,7 +78,7 @@ Test cases:
 Test cases:
 - Correctly calculating the number of attending employees.
 - Correctly calculating total estimated servings.
-- Correctly calculating category distribution.
+- Counting dishes using all six [category labels](PROJECT_SPEC.md#53-dish-submission) and detecting missing categories.
 - Identifying underrepresented food categories.
 - Identifying potentially similar dish names.
 - Identifying possible dietary conflicts using declared information.
@@ -122,7 +123,7 @@ Test cases:
 - Displaying analysis results.
 - Displaying outdated analysis warnings.
 - Allowing HR to update alert statuses.
-- Exporting event information as CSV.
+- Exporting complete authorised data in React, including registrations with zero or multiple dishes. Verify CSV quoting and spreadsheet formula protection.
 - Allowing HR to ask Gemini questions about an event.
 
 ---
@@ -139,30 +140,34 @@ API endpoints will be tested to verify that requests and responses follow `API_C
 | Retrieve a nonexistent event | 404 error. |
 | Submit a valid registration | Registration saved successfully. |
 | Submit an invalid registration | 400 error. |
-| Register for a closed event | Registration rejected. |
-| Register after the deadline | Registration rejected. |
-| Register when capacity is full | Registration rejected. |
-| Access HR registration data without authentication | 401 or 403 error. |
+| Register for a closed event | 409 conflict. |
+| Register at or after the deadline | Registration rejected. |
+| Submit `Attending` at capacity | 409 conflict. |
+| Submit `Not Attending` at capacity while open before the deadline | Registration accepted. |
+| Access HR registration data without authentication | 401 error. |
 
 ### HR API
 
 | Test | Expected Result |
 |---|---|
 | Create an event with valid authentication | Event created. |
-| Create an event without authentication | Request rejected. |
+| Create an event without authentication | 401 error. |
+| Access an event without the required HR permission using a valid access token | 403 error. |
+| Delete an event after HR confirmation | Associated registrations, dishes and analysis history are removed. |
+| Delete a registration | Its dishes are removed. |
 | Retrieve event registrations | Correct registrations returned. |
 | Update a registration | Changes saved. |
 | Delete a dish | Dish removed. |
 | Run event analysis | Analysis result generated and saved. |
 | Retrieve latest analysis | Latest result returned. |
-| Update an alert | Alert status changed. |
+| Update a `Pending` alert to `Reviewed`, `Resolved` or `Ignored` | Original message, type and source data are preserved. |
 | Ask Gemini a question | Answer returned using event context. |
 
 ---
 
 ## 6. AWS Integration Testing
 
-The application will be tested against the actual AWS services used in the project.
+Use mocks for local testing. Obtain explicit owner approval before creating, changing or deploying real AWS resources for integration tests.
 
 ### Amazon API Gateway and AWS Lambda
 
@@ -214,6 +219,7 @@ Test cases:
 - Asking about declared dietary and allergen conflicts.
 - Asking questions when no analysis has been performed.
 - Handling questions for events with incomplete information.
+- Clearing displayed conversation history when the event session ends.
 - Handling Gemini API errors or unavailable service.
 - Ensuring Gemini does not invent event information.
 - Ensuring Gemini cannot modify event data.
@@ -233,7 +239,7 @@ The following security checks must be performed:
 3. Verify that employees cannot access other employees' registration records.
 4. Verify that React does not contain AWS secret credentials or Gemini API keys.
 5. Verify that Gemini API keys are stored securely on the backend.
-6. Verify that users cannot access or modify another event's information through manipulated IDs.
+6. Verify that changing an ID cannot grant access to records outside an HR user's authorised events.
 7. Verify that invalid request data is rejected.
 8. Verify that sensitive employee information is not unnecessarily written to logs.
 9. Verify that production API communication uses HTTPS.
@@ -253,7 +259,7 @@ The following complete workflows must be tested.
 4. The backend validates the event.
 5. The event is saved in DynamoDB.
 6. The event appears on the HR dashboard.
-7. HR obtains the event-specific public registration link.
+7. HR opens registration and obtains the event-specific public registration link.
 
 Expected result: The event is successfully created and available for employee registration when its status is Open.
 
@@ -300,12 +306,12 @@ Expected result: Gemini provides an answer grounded in the event's actual data.
 
 ### Workflow E: HR Updates Event Data
 
-1. HR modifies a registration or dish.
+1. Add, edit or delete a registration or dish through an authorised workflow.
 2. The backend saves the change.
 3. The event's previous analysis is marked outdated.
 4. The dashboard displays an outdated analysis warning.
 5. HR runs Analyse Event again.
-6. The latest analysis replaces the previous one as the default displayed result.
+6. The new run becomes the default and the earlier run remains available in the event history.
 
 Expected result: The dashboard clearly distinguishes current analysis from outdated analysis.
 
@@ -321,7 +327,7 @@ Example test scenarios:
 |---|---|
 | Event with 20 attendees and sufficient food | Analysis identifies adequate estimated servings. |
 | Event with many attendees but few dishes | Analysis flags possible food shortage. |
-| Event with no dessert submissions | Analysis flags an underrepresented category if applicable. |
+| Event with no `Desserts` submissions | Analysis identifies the missing category. |
 | Event with several similar dish names | Analysis flags possible duplicates for HR review. |
 | Employee declares a peanut allergy and a dish declares peanuts | Analysis flags a potential conflict. |
 | Event with no registrations | Analysis handles empty data correctly. |

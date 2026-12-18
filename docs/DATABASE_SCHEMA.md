@@ -1,6 +1,4 @@
-# DATABASE_SCHEMA.md
-
-# Office Feast – Database Schema
+# Office Feast — Database Schema
 
 ## 1. Overview
 
@@ -45,7 +43,7 @@ Stores all information about events created by HR.
 | `startTime` | String | Event start time. |
 | `endTime` | String | Event end time. |
 | `venue` | String | Event location. |
-| `registrationDeadline` | String | Last date and time for registration. |
+| `registrationDeadline` | String | Exclusive registration deadline in UTC. |
 | `organiserName` | String | HR organiser's name. |
 | `organiserEmail` | String | HR contact email. |
 | `organiserPhone` | String | Optional HR contact number. |
@@ -64,22 +62,22 @@ Stores all information about events created by HR.
       "startTime": "12:00",
       "endTime": "15:00",
       "venue": "Main Conference Hall",
-      "registrationDeadline": "2027-01-12T18:00:00",
+      "registrationDeadline": "2027-01-12T18:00:00Z",
       "organiserName": "HR Team",
       "organiserEmail": "hr@example.com",
       "organiserPhone": "9876543210",
       "maxParticipants": 100,
       "status": "Open",
       "createdAt": "2026-12-18T10:00:00Z",
-      "updatedAt": "2026-12-18T10:00:00Z"
+      "updatedAt": "2026-12-18T10:30:00Z"
     }
 
 ### Important rules
 
 - Every event receives a unique `eventId`.
-- Only HR can create, edit, close, or delete events.
+- Only authorised HR users can create, edit, open, close, complete or delete events.
 - Employees can access public event information using the event-specific registration link.
-- Registration is accepted only when the event is Open and the registration deadline has not passed.
+- Registration is accepted only for `Open` events before the UTC deadline.
 - If a participant limit is configured, the backend must check capacity before accepting an attending registration.
 
 ---
@@ -103,7 +101,7 @@ Stores employee registration and RSVP information.
 | `rsvpStatus` | String | Attending or Not Attending. |
 | `bringingDish` | Boolean | Whether the employee intends to bring food. |
 | `dietaryPreferences` | List | Optional dietary preferences. |
-| `allergies` | List | Allergies declared by the employee. |
+| `allergies` | List | Optional list of employee-declared allergies. |
 | `comments` | String | Optional additional comments. |
 | `createdAt` | String | Registration timestamp. |
 | `updatedAt` | String | Last update timestamp. |
@@ -128,7 +126,7 @@ Stores employee registration and RSVP information.
 
 - Employees do not need accounts or authentication to register.
 - Each registration belongs to exactly one event.
-- Employees can register without bringing food.
+- `bringingDish` records intent. A value of `false` permits no associated dishes. A value of `true` permits zero or more.
 - Dietary preferences and allergies are optional.
 - An employee who is not bringing food is still considered fully registered.
 - Employees cannot directly edit their registrations in the initial version.
@@ -164,11 +162,11 @@ One employee registration can have multiple associated dishes.
 | `eventId` | String | Event associated with the dish. |
 | `registrationId` | String | Registration that submitted the dish. |
 | `dishName` | String | Name of the dish. |
-| `category` | String | Food category. |
+| `category` | String | Exact category label from [Project specification, section 5.3](PROJECT_SPEC.md#53-dish-submission). |
 | `ingredients` | List | Declared ingredients. |
 | `declaredAllergens` | List | Declared allergens. |
 | `estimatedServings` | Number | Estimated number of servings. |
-| `dietaryClassification` | List | Dietary classifications, such as Vegetarian or Vegan. |
+| `dietaryClassification` | List | Classification labels from [Project specification, section 5.3](PROJECT_SPEC.md#53-dish-submission). |
 | `notes` | String | Optional additional information. |
 | `createdAt` | String | Submission timestamp. |
 | `updatedAt` | String | Last update timestamp. |
@@ -186,13 +184,13 @@ One employee registration can have multiple associated dishes.
       "estimatedServings": 10,
       "dietaryClassification": ["Vegetarian"],
       "notes": "Contains dairy.",
-      "createdAt": "2026-12-18T11:05:00Z",
-      "updatedAt": "2026-12-18T11:05:00Z"
+      "createdAt": "2026-12-18T11:00:00Z",
+      "updatedAt": "2026-12-18T11:00:00Z"
     }
 
 ### Important rules
 
-- Every dish belongs to one event and one registration.
+- Every dish belongs to one event and one registration. Deleting a registration removes its dishes. Deleting an event removes its registrations, dishes and analysis results.
 - A registration can have zero, one, or multiple dishes.
 - Dish submission is optional.
 - Dish information must be validated by the backend.
@@ -227,6 +225,8 @@ Stores results produced by the Python analysis engine.
 
 An analysis result represents one execution of the Analyse Event operation.
 
+The example below summarises a larger event. The registration and dish examples above show just one submission from that event.
+
 ### Attributes
 
 | Attribute | Type | Description |
@@ -236,7 +236,7 @@ An analysis result represents one execution of the Analyse Event operation.
 | `analysedAt` | String | Timestamp of analysis. |
 | `attendanceCount` | Number | Number of employees marked as attending. |
 | `totalEstimatedServings` | Number | Total estimated food servings. |
-| `categoryDistribution` | Map | Distribution of dishes across categories. |
+| `categoryDistribution` | Map | Dish counts keyed by the same category labels as `Dishes.category`. |
 | `findings` | List | Findings generated by the analysis engine. |
 | `alerts` | List | Issues requiring HR attention. |
 | `dataUpdatedAt` | String | Event data timestamp used for analysis. |
@@ -250,10 +250,12 @@ An analysis result represents one execution of the Analyse Event operation.
       "attendanceCount": 40,
       "totalEstimatedServings": 55,
       "categoryDistribution": {
+        "Starters": 2,
         "Main Course": 5,
-        "Dessert": 3,
+        "Rice and Breads": 4,
+        "Desserts": 3,
         "Snacks": 4,
-        "Drinks": 2
+        "Beverages": 2
       },
       "findings": [
         "Dessert options are relatively limited.",
@@ -275,11 +277,11 @@ An analysis result represents one execution of the Analyse Event operation.
 - Analysis is initiated manually by HR.
 - Every analysis execution creates a new analysis result.
 - The latest analysis is displayed by default.
-- Previous results can be retained for the same event.
-- Alerts can have the statuses Pending, Reviewed, Resolved, or Ignored.
-- HR can update alert statuses.
+- Retain earlier results until the event is deleted.
+- Alerts start as `Pending`. HR can mark them `Reviewed`, `Resolved` or `Ignored`.
+- Changing an alert status preserves the original message, type and source records.
 - If event registrations or dishes change after analysis, the dashboard must indicate that the analysis is outdated.
-- The `dataUpdatedAt` value helps determine whether the stored analysis reflects the latest event data.
+- `dataUpdatedAt` records the source data timestamp for a run. Detect changes including deletions. The newest surviving record alone cannot establish freshness.
 - Analysis results are advisory and do not automatically modify registrations or dishes.
 
 ### Database Index
@@ -331,9 +333,9 @@ All database operations must go through the Python backend running on AWS Lambda
 
 Employees can:
 
-- Retrieve public information for an open event.
+- Retrieve public event information for registration or see that registration is unavailable.
 - Submit an RSVP.
-- Optionally submit one or more dishes.
+- Optionally submit one or more dishes with the RSVP.
 
 Employees cannot:
 
@@ -381,7 +383,7 @@ The following decisions apply to the initial MVP:
 1. Use four separate DynamoDB tables for easier development and maintenance.
 2. Generate unique IDs for events, registrations, dishes, and analysis executions.
 3. Use Global Secondary Indexes to retrieve records by event or registration.
-4. Store timestamps in ISO 8601 format.
+4. Store timestamps in ISO 8601 UTC format with `Z`. Keep `eventDate` as `YYYY-MM-DD` and `startTime` and `endTime` as `HH:mm`.
 5. Keep employee registration public and unauthenticated.
 6. Restrict HR operations through Cognito authentication.
 7. Keep analysis results separate from the original event and registration data.
@@ -395,6 +397,7 @@ The following decisions apply to the initial MVP:
 
 The initial database will not include:
 
+- Invitation lists and non-responder tracking.
 - Employee login accounts.
 - Employee passwords or authentication tokens.
 - Employee self-service editing.

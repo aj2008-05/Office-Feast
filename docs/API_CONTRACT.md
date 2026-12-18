@@ -1,6 +1,4 @@
-# API_CONTRACT.md
-
-# Office Feast – API Contract
+# Office Feast — API Contract
 
 ## 1. Overview
 
@@ -22,7 +20,7 @@ The React frontend sends HTTP requests to API Gateway. API Gateway forwards the 
           +------ Amazon DynamoDB
           |
           +------ Google Gemini API
-          
+
 The frontend must never communicate directly with DynamoDB or Gemini.
 
 ## 2. API Conventions
@@ -46,7 +44,7 @@ The actual URL will be configured after AWS deployment.
 
 ### Response Format
 
-Successful responses use JSON.
+Successful responses contain `success: true` and `data`. Some operations also return a `message`. Examples illustrate the fields shown for each operation. Stored attributes do not automatically become response fields.
 
 Example:
 
@@ -120,7 +118,7 @@ Rules:
 - Return only information intended to be public.
 - Do not return employee registrations, dishes, or internal HR information.
 - Reject registration access if the event does not exist.
-- The registration form should indicate when an event is closed or its deadline has passed.
+- Indicate when registration is closed or the deadline has passed. This response does not promise a capacity flag. Handle a capacity conflict on submission.
 
 ### 3.2 Submit Employee Registration
 
@@ -168,12 +166,13 @@ Rules:
 - RSVP status must be Attending or Not Attending.
 - Bringing a dish is optional.
 - Employees who are not bringing food must still be able to register.
-- If `bringingDish` is false, the request must not contain dishes.
+- If `bringingDish` is false, omit dish entries.
 - If `bringingDish` is true, the employee may still submit zero dishes.
 - Multiple dishes are allowed.
-- Validate the event status and registration deadline.
-- Enforce participant capacity when configured.
-- Store the registration and associated dishes in DynamoDB.
+- Accept submissions only for `Open` events strictly before `registrationDeadline`.
+- Enforce `maxParticipants` for `Attending` RSVPs only. `Not Attending` does not consume capacity.
+- Use the exact category and classification labels in [Project specification, section 5.3](PROJECT_SPEC.md#53-dish-submission). `dietaryClassification`, `ingredients`, `declaredAllergens`, `dietaryPreferences` and `allergies` use JSON arrays of strings. `estimatedServings` must be positive.
+- Store the registration and associated dishes in DynamoDB. A new submission makes any previous analysis outdated.
 - Return a confirmation only after the database operation succeeds.
 
 The backend should use an appropriate DynamoDB transaction when saving a registration and its associated dishes together.
@@ -226,7 +225,7 @@ Response:
     }
 
 Rules:
-- Validate required event information.
+- Validate the event fields in [Project specification, section 4.1](PROJECT_SPEC.md#41-event-information). `organiserEmail` is required. `organiserPhone` and `maxParticipants` are optional.
 - Generate a unique event ID.
 - New events should default to Draft unless HR explicitly chooses another valid status.
 - Only authenticated and authorised HR users can create events.
@@ -252,7 +251,7 @@ Response:
     }
 
 Rules:
-- Return events accessible to the authenticated HR user.
+- Return events accessible to the authenticated HR user. Use the event detail endpoint for full metadata. The list example does not promise dashboard counts.
 - Support filtering by status if required.
 
 ### 4.3 Retrieve Event Details
@@ -340,7 +339,7 @@ Response:
 Rules:
 - Only HR can access registration information.
 - Retrieve registrations using the event ID index.
-- Support pagination if the number of registrations becomes large.
+- Support pagination if the number of registrations becomes large. Agree on the pagination format before implementing it. Never treat a partial result as the full event.
 
 ### 5.2 Update Registration
 
@@ -351,7 +350,7 @@ Rules:
 Request body contains the fields being updated.
 
 Rules:
-- Only HR can modify registrations.
+- Only HR can modify registrations. Apply the attendance limit when changing a response to `Attending`.
 - Validate updated values.
 - Update the `updatedAt` timestamp.
 - Mark the event's previous analysis as outdated.
@@ -443,7 +442,8 @@ Rules:
 - Only HR can initiate analysis.
 - The backend retrieves the event's registrations and dishes.
 - The Python analysis engine calculates the results.
-- Save each execution in AnalysisResults.
+- Save each execution in `AnalysisResults` and retain previous runs for the event.
+- `findings` contains strings. Each structured alert starts as `Pending`. See [AnalysisResults](DATABASE_SCHEMA.md#5-analysisresults-table) for the stored category counts and source timestamp.
 - Do not modify original registration or dish information.
 - Store the timestamp of the data used for analysis.
 - Analysis findings and alerts are advisory.
@@ -457,7 +457,7 @@ Rules:
 Rules:
 - Only HR can access analysis results.
 - Return the latest analysis for the event.
-- Indicate whether the analysis is outdated.
+- Indicate whether registrations or dishes have been added, changed or deleted since the analysis. Compare against the source data used for the run, including removals.
 
 ### 6.3 Retrieve Analysis History
 
@@ -524,9 +524,9 @@ Rules:
 - The Gemini API key must remain on the backend.
 - Gemini must answer using the supplied event information.
 - Gemini must not invent registration counts, dishes, or analysis results.
-- Gemini must not independently modify event data.
+- Gemini cannot modify event data or perform administrative actions.
 - If analysis has not been performed, Gemini should clearly communicate that limitation.
-- The initial version does not retain conversation history between sessions.
+- React displays the conversation for the current event session. Requests carry one question at a time. No conversation history is stored between sessions.
 
 ---
 
@@ -581,8 +581,27 @@ The backend must not expose sensitive implementation details, credentials, or st
 - Keep API handlers modular and separate business logic from database operations.
 - Use a consistent response format across all endpoints.
 - Generate resource IDs in the backend.
-- Store timestamps consistently in UTC.
+- Use ISO 8601 UTC timestamps ending in `Z` for `registrationDeadline`, `createdAt`, `updatedAt`, `analysedAt` and `dataUpdatedAt`. The separate event date and clock times use `YYYY-MM-DD` and `HH:mm`.
 - Configure environment variables and secrets securely.
 - The actual API URL and AWS resource identifiers will be configured during deployment.
 
 The endpoint list defines the expected API contract. Implementation details may be adjusted when required by AWS service constraints, but frontend and backend behaviour must remain consistent with this contract.
+
+### CSV export
+
+React uses `GET /hr/events/{eventId}`, `GET /hr/events/{eventId}/registrations` and `GET /hr/events/{eventId}/dishes`. Join dishes to registrations by `registrationId` within the selected event. Preserve registrations without dishes and include every dish for multi-dish submissions. Export only authorised data, escape CSV fields and protect spreadsheet cells against formula execution. If retrieval fails, report the failure and avoid downloading a partial report. There is no separate export endpoint.
+
+## 11. Open decisions for the project owner
+
+The following details need agreement before implementing the affected features. Until then, keep unconfirmed fields out of shared mocks and avoid relying on unspecified behaviour.
+
+| Area | Decision needed |
+|---|---|
+| Events | Define allowed transitions, reopening, completed-event edits and deletion eligibility. Specify public responses for each non-open state. The backend must check capacity on submission. |
+| HTTP responses | Confirm success status codes and payloads for operations without examples, and agree on error identifiers for the UI. |
+| Access | Choose the Cognito sign-in interface and how HR users receive event permissions. The API already requires a Cognito access token and event-level authorisation. |
+| Registrations | Define duplicate handling, whether a declining employee can contribute food, and how HR handles existing dishes when changing an RSVP or contribution intent. There is no separate operation to add a dish after registration. |
+| Dietary inputs | Decide which labels can be combined and whether preferences and allergens use controlled options or free text. |
+| Dashboard and CSV | Confirm list fields for recent activity and exports, including comments and timestamps, the dish response fields, and pagination for complete results. Define CSV columns and row layout. |
+| Analysis | Specify which stored fields each response exposes, how to represent no previous run and outdated results, and how to detect changes including deletions. Define history ordering direction and how to locate an alert within retained runs. |
+| Time | Agree on a time zone for displaying event clock times and converting deadline inputs to UTC. |

@@ -7,7 +7,7 @@
 
 ---
 
-# 1. Development Objective
+## 1. Development Objective
 
 The objective is to develop a functional MVP of Office Feast within the hackathon timeline.
 
@@ -24,7 +24,7 @@ The application will use:
 - AWS Amplify for frontend hosting.
 - Google Gemini API for AI-assisted explanations.
 
-# 2. Development Principles
+## 2. Development Principles
 
 1. Build the simplest working version before adding enhancements.
 2. Complete and test core functionality before integrating AI.
@@ -37,9 +37,11 @@ The application will use:
 9. Keep the GitHub main branch stable.
 10. Do not deploy or modify real AWS resources without approval.
 
-# 3. Development Phases
+## 3. Development Phases
 
-## Phase 1 — Project Foundation
+The ten phases below describe the whole project. Frontend planning stages are local milestones and do not change this sequence. Any mock responses must match the [API contract](API_CONTRACT.md). Resolve open contract decisions with the project owner before relying on them.
+
+### Phase 1 — Project Foundation
 
 **Objective:** Prepare the development environment and application structure.
 
@@ -50,7 +52,7 @@ Tasks:
 - Establish the backend folder structure.
 - Establish the frontend folder structure.
 - Configure environment variables.
-- Configure Git ignore rules.
+- Agree on Git ignore rules for Python, frontend dependencies, build outputs and local secrets with the owner.
 - Install required dependencies.
 - Create basic application entry points.
 - Verify that the frontend and backend can run locally.
@@ -61,7 +63,7 @@ Expected result:
 - Python backend runs locally.
 - Both projects have a clean and understandable structure.
 
-## Phase 2 — Database and Backend Foundation
+### Phase 2 — Database and Backend Foundation
 
 **Objective:** Establish the backend and persistent data storage.
 
@@ -84,7 +86,7 @@ Expected result:
 - Dish information can be saved and retrieved.
 - HR-only operations are protected.
 
-## Phase 3 — Event Management Backend
+### Phase 3 — Event Management Backend
 
 **Objective:** Implement the complete event management functionality.
 
@@ -95,16 +97,17 @@ Tasks:
 - Update event details.
 - Open and close registrations.
 - Complete events.
-- Generate unique registration links.
+- Support confirmed event deletion with cleanup of related records.
+- Generate a unique event ID for the registration link.
 - Validate registration deadlines.
-- Enforce optional participant capacity.
+- Apply the optional attendance limit to `Attending` RSVPs.
 - Retrieve historical events.
 
 Expected result:
 
 HR can manage the complete event lifecycle through backend endpoints.
 
-## Phase 4 — Employee Registration Backend
+### Phase 4 — Employee Registration Backend
 
 **Objective:** Implement the public registration workflow.
 
@@ -116,15 +119,16 @@ Tasks:
 - Accept optional dish submissions.
 - Support multiple dishes per registration.
 - Validate required fields.
-- Reject submissions for closed or expired events.
-- Handle duplicate submissions appropriately.
+- Accept registrations only for `Open` events before the deadline. Recheck attendance capacity on submission.
+- Confirm duplicate handling with the owner. Employee names alone do not establish identity.
+- Implement authorised HR listing, correction and deletion of registrations and dishes. Remove related dishes when deleting a registration.
 - Store registration and dish information.
 
 Expected result:
 
 Employees can submit their registration and optional dish information without authentication.
 
-## Phase 5 — HR Dashboard Frontend
+### Phase 5 — HR Dashboard Frontend
 
 **Objective:** Build the main HR management interface.
 
@@ -138,14 +142,15 @@ Tasks:
 - Create registration management interface.
 - Create dish management interface.
 - Add search and filters.
-- Add event status controls.
-- Add CSV export functionality.
+- Add event status controls and support copying the registration link.
+- Prepare the authorised registration and dish views needed for CSV export.
+- Require confirmation before deleting events.
 
 Expected result:
 
 HR can manage events and view all relevant registration and dish information through the frontend.
 
-## Phase 6 — Employee Registration Frontend
+### Phase 6 — Employee Registration Frontend
 
 **Objective:** Build the public-facing employee registration form.
 
@@ -157,7 +162,7 @@ Tasks:
 - Implement RSVP selection.
 - Implement the option to bring or not bring a dish.
 - Display dish submission fields conditionally.
-- Support multiple dish entries.
+- Allow zero or more dishes when `bringingDish` is true and no dish entries when false.
 - Add dietary preference and allergy fields.
 - Add form validation.
 - Display submission confirmation.
@@ -166,7 +171,7 @@ Expected result:
 
 An employee can open a registration link, view event information, RSVP, optionally submit dishes, and receive confirmation.
 
-## Phase 7 — Python Analysis Engine
+### Phase 7 — Python Analysis Engine
 
 **Objective:** Implement deterministic analysis of event information.
 
@@ -181,13 +186,14 @@ Tasks:
 - Identify potential dietary conflicts.
 - Identify potential allergen conflicts.
 - Generate structured analysis findings.
-- Implement alert status management.
+- Start alerts as `Pending` and support HR status updates.
+- Retain analysis history, display the latest run and flag outdated results after registration or dish changes.
 
 Expected result:
 
 HR can initiate event analysis and receive structured findings based on actual event data.
 
-## Phase 8 — Gemini AI Integration
+### Phase 8 — Gemini AI Integration
 
 **Objective:** Integrate Gemini as an explanatory assistant.
 
@@ -206,7 +212,7 @@ Expected result:
 
 HR can ask questions about an event and receive explanations based on stored information and Python analysis results.
 
-## Phase 9 — Integration and Testing
+### Phase 9 — Integration and Testing
 
 **Objective:** Ensure that all components work together.
 
@@ -221,7 +227,7 @@ Tasks:
 - Test registration and dish submissions.
 - Test analysis results.
 - Test Gemini responses.
-- Test CSV export.
+- Generate CSV in React from complete, authorised event data and test spreadsheet formula protection.
 - Test invalid inputs and error handling.
 - Fix integration issues.
 
@@ -229,7 +235,7 @@ Expected result:
 
 The complete Office Feast workflow works reliably from the frontend to the database and AI integration.
 
-## Phase 10 — AWS Deployment and Demonstration
+### Phase 10 — AWS Deployment and Demonstration
 
 **Objective:** Prepare the application for the hackathon demonstration.
 
@@ -251,7 +257,7 @@ Expected result:
 
 Office Feast is deployed and ready for demonstration.
 
-# 4. Development Priorities
+## 4. Development Priorities
 
 Development must follow this priority order.
 
@@ -284,14 +290,13 @@ Development must follow this priority order.
 **Priority 4 — Finalisation**
 
 - CSV export.
-- Error handling.
-- Security testing.
+- Final error handling and security checks.
 - AWS deployment.
 - Demonstration preparation.
 
 If development time becomes limited, Priority 1 must be completed before spending time on lower-priority features.
 
-# 5. Testing Strategy
+## 5. Testing Strategy
 
 Each phase must be tested independently.
 
@@ -311,7 +316,7 @@ The application must not be considered complete simply because the frontend look
 
 Data must be correctly stored, retrieved, validated, and displayed.
 
-# 6. Git and Collaboration Workflow
+## 6. Git and Collaboration Workflow
 
 The repository uses the following branches:
 
@@ -330,14 +335,13 @@ The general workflow is:
 4. Run relevant tests.
 5. Report modified files and test results.
 6. Review changes.
-7. Merge approved changes into the appropriate branch.
-8. Integrate completed features into `main` through Pull Requests.
+7. The owner oversees merging approved changes and integrating completed features into `main` through pull requests.
 
 Shared documentation must remain consistent with the approved project specification, architecture, database schema, and API contract.
 
 No agent may independently commit, push, merge, or change branches without explicit permission.
 
-# 7. Definition of Completion
+## 7. Definition of Completion
 
 A development phase is complete when:
 
@@ -349,13 +353,13 @@ A development phase is complete when:
 - Integration requirements are documented.
 - The changes have been reviewed and approved.
 
-# 8. Final Project Milestone
+## 8. Final Project Milestone
 
 The final milestone is a complete demonstration of the following workflow:
 
 1. HR logs in.
 2. HR creates an event.
-3. HR shares the registration link.
+3. HR opens registration and shares the event link.
 4. An employee opens the link.
 5. The employee views event information.
 6. The employee submits their name and RSVP.
