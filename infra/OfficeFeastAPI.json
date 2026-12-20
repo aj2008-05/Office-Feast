@@ -1,0 +1,331 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Office Feast development HTTP API for the existing OfficeFeastBackend function and Sydney Cognito user pool.",
+  "Parameters": {
+    "UserPoolId": {
+      "Type": "String",
+      "AllowedPattern": "ap-southeast-2_[A-Za-z0-9]+",
+      "Description": "Sydney Cognito user pool ID (case sensitive)."
+    },
+    "ClientId": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9]+",
+      "Description": "OfficeFeastFrontend app client ID matching Lambda COGNITO_CLIENT_ID."
+    },
+    "FrontendOrigin": {
+      "Type": "String",
+      "Default": "http://localhost:5173",
+      "AllowedPattern": "http://localhost:5173|https://[a-zA-Z0-9.-]+",
+      "Description": "One browser origin without a path or trailing slash."
+    }
+  },
+  "Resources": {
+    "Gateway": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": "OfficeFeastAPI",
+        "ProtocolType": "HTTP",
+        "CorsConfiguration": {
+          "AllowOrigins": [
+            { "Ref": "FrontendOrigin" }
+          ],
+          "AllowMethods": [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE",
+            "OPTIONS"
+          ],
+          "AllowHeaders": [
+            "authorization",
+            "content-type"
+          ],
+          "MaxAge": 300
+        }
+      }
+    },
+    "HrAuthorizer": {
+      "Type": "AWS::ApiGatewayV2::Authorizer",
+      "Properties": {
+        "Name": "OfficeFeastHR",
+        "ApiId": { "Ref": "Gateway" },
+        "AuthorizerType": "JWT",
+        "IdentitySource": [
+          "$request.header.Authorization"
+        ],
+        "JwtConfiguration": {
+          "Audience": [
+            { "Ref": "ClientId" }
+          ],
+          "Issuer": { "Fn::Sub": "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPoolId}" }
+        }
+      }
+    },
+    "Backend": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationMethod": "POST",
+        "IntegrationUri": { "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:OfficeFeastBackend/invocations" },
+        "PayloadFormatVersion": "2.0",
+        "TimeoutInMillis": 29000
+      }
+    },
+    "InvokeBackend": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "Principal": "apigateway.amazonaws.com",
+        "FunctionName": "OfficeFeastBackend",
+        "SourceAccount": { "Ref": "AWS::AccountId" },
+        "SourceArn": { "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Gateway}/$default/*/*" }
+      }
+    },
+    "PublicEvent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /public/events/{eventId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "NONE"
+      }
+    },
+    "Register": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "POST /public/events/{eventId}/registrations",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "NONE"
+      }
+    },
+    "CreateEvent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "POST /hr/events",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "ListEvents": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "GetEvent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events/{eventId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "EditEvent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "PUT /hr/events/{eventId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "SetStatus": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "PUT /hr/events/{eventId}/status",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "DeleteEvent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "DELETE /hr/events/{eventId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "Registrations": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events/{eventId}/registrations",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "EditRegistration": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "PUT /hr/registrations/{registrationId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "DeleteRegistration": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "DELETE /hr/registrations/{registrationId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "Dishes": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events/{eventId}/dishes",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "EditDish": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "PUT /hr/dishes/{dishId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "DeleteDish": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "DELETE /hr/dishes/{dishId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "Analyse": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "POST /hr/events/{eventId}/analyse",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "LatestAnalysis": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events/{eventId}/analysis/latest",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "AnalysisHistory": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "GET /hr/events/{eventId}/analysis/history",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "EditAlert": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "PUT /hr/events/{eventId}/alerts/{alertId}",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "Assistant": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "RouteKey": "POST /hr/events/{eventId}/assistant",
+        "Target": { "Fn::Sub": "integrations/${Backend}" },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": { "Ref": "HrAuthorizer" }
+      }
+    },
+    "LiveStage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": { "Ref": "Gateway" },
+        "StageName": "$default",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingBurstLimit": 20,
+          "ThrottlingRateLimit": 10
+        },
+        "RouteSettings": {
+          "POST /public/events/{eventId}/registrations": {
+            "ThrottlingBurstLimit": 6,
+            "ThrottlingRateLimit": 3
+          },
+          "POST /hr/events/{eventId}/assistant": {
+            "ThrottlingBurstLimit": 2,
+            "ThrottlingRateLimit": 1
+          }
+        }
+      },
+      "DependsOn": [
+        "InvokeBackend",
+        "PublicEvent",
+        "Register",
+        "CreateEvent",
+        "ListEvents",
+        "GetEvent",
+        "EditEvent",
+        "SetStatus",
+        "DeleteEvent",
+        "Registrations",
+        "EditRegistration",
+        "DeleteRegistration",
+        "Dishes",
+        "EditDish",
+        "DeleteDish",
+        "Analyse",
+        "LatestAnalysis",
+        "AnalysisHistory",
+        "EditAlert",
+        "Assistant"
+      ]
+    }
+  },
+  "Outputs": {
+    "ApiBaseUrl": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Gateway",
+          "ApiEndpoint"
+        ]
+      }
+    },
+    "ApiId": {
+      "Value": { "Ref": "Gateway" }
+    }
+  }
+}
