@@ -10,7 +10,6 @@ import { ENV } from "./config/env.js";
 import { AccessDeniedPage } from "./pages/auth/AccessDeniedPage.jsx";
 import { AuthCallbackPage } from "./pages/auth/AuthCallbackPage.jsx";
 import { LoginPage } from "./pages/auth/LoginPage.jsx";
-import { DemoPage } from "./pages/DemoPage.jsx";
 import { DesignSystemGalleryPage } from "./pages/dev/DesignSystemGalleryPage.jsx";
 import { CreateEventPage } from "./pages/hr/CreateEventPage.jsx";
 import { EditEventPage } from "./pages/hr/EditEventPage.jsx";
@@ -39,7 +38,6 @@ export function App() {
           <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/demo" element={<DemoPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route path="/access-denied" element={<AccessDeniedPage />} />
 

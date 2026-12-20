@@ -57,10 +57,6 @@ export function decodeJwtPayload(token) {
 }
 
 export function extractHrSessionFromAccessToken(accessToken, nowMs = Date.now()) {
-  return sessionFromCognito(accessToken, nowMs, false);
-}
-
-export function sessionFromCognito(accessToken, nowMs = Date.now(), allowDemo = true) {
   const claims = decodeJwtPayload(accessToken);
   if (!claims) {
     const err = new Error("Received an unreadable access token from Cognito.");
@@ -85,16 +81,10 @@ export function sessionFromCognito(accessToken, nowMs = Date.now(), allowDemo = 
 
   const groups = Array.isArray(claims["cognito:groups"]) ? claims["cognito:groups"] : [];
   if (!groups.includes("HR")) {
-    if (!allowDemo) {
-      throw Object.assign(new Error("Your account does not belong to the HR group."), {
-        code: "FORBIDDEN", status: 403,
-      });
-    }
-    if (!claims.sub || claims.client_id !== ENV.cognitoClientId || !Number.isFinite(claims.exp)) {
-      throw new Error("Invalid demo session. Please sign in again.");
-    }
-    // A demo session deliberately has no token the HR API client can use.
-    return { isDemo: true, expiresAt: claims.exp * 1000, user: { sub: claims.sub } };
+    const err = new Error("Your account does not belong to the HR group.");
+    err.code = "FORBIDDEN";
+    err.status = 403;
+    throw err;
   }
 
   const expiresAt = typeof claims.exp === "number" ? claims.exp * 1000 : nowMs + 3600 * 1000;
@@ -114,7 +104,7 @@ export function sessionFromCognito(accessToken, nowMs = Date.now(), allowDemo = 
  * Stores transient state, code_verifier, and safe return path in sessionStorage
  * ONLY during the redirect handshake.
  */
-export async function startCognitoLogin({ returnTo = "/hr/events", signup = false } = {}) {
+export async function startCognitoLogin({ returnTo = "/hr/events" } = {}) {
   if (!isCognitoConfigured()) {
     throw new Error(
       "Amazon Cognito is not configured yet. Set VITE_COGNITO_DOMAIN, VITE_COGNITO_CLIENT_ID, and VITE_COGNITO_REDIRECT_URI."
@@ -145,8 +135,7 @@ export async function startCognitoLogin({ returnTo = "/hr/events", signup = fals
     code_challenge_method: "S256",
   });
 
-  const path = signup ? "/signup" : "/oauth2/authorize";
-  window.location.assign(`${ENV.cognitoDomain}${path}?${params.toString()}`);
+  window.location.assign(`${ENV.cognitoDomain}/oauth2/authorize?${params.toString()}`);
 }
 
 async function performCallbackExchange(searchString) {
@@ -230,10 +219,10 @@ async function performCallbackExchange(searchString) {
     throw err;
   }
 
-  const session = sessionFromCognito(tokenPayload.access_token);
+  const session = extractHrSessionFromAccessToken(tokenPayload.access_token);
   return {
     session,
-    returnTo: session.isDemo ? "/demo" : sanitizeReturnPath(handshake.returnTo),
+    returnTo: sanitizeReturnPath(handshake.returnTo),
   };
 }
 

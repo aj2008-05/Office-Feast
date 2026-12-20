@@ -17,7 +17,6 @@ import {
 
 export function LoginPage() {
   const {
-    session,
     isAuthenticated,
     isForbidden,
     isAuthenticating,
@@ -29,7 +28,6 @@ export function LoginPage() {
   const location = useLocation();
   const redirectTarget = sanitizeReturnPath(location.state?.from);
 
-  if (session?.isDemo) return <Navigate to="/demo" replace />;
   if (isForbidden) {
     return <Navigate to="/access-denied" replace />;
   }
@@ -55,7 +53,8 @@ export function LoginPage() {
             )}
           </div>
           <CardDescription>
-            HR organisers can manage live events. New accounts open a private demo with sample data.
+            Sign in with your organisation Amazon Cognito account to create and manage potluck
+            events.
           </CardDescription>
         </CardHeader>
 
@@ -95,10 +94,6 @@ export function LoginPage() {
             >
               <Lock className="h-4 w-4" aria-hidden="true" />
               Sign In with Cognito Managed Login
-            </Button>
-            <Button variant="secondary" size="lg" className="w-full"
-              disabled={!cognitoReady || isAuthenticating} onClick={() => signIn({ signup: true })}>
-              Create Demo Account
             </Button>
             <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
               <ShieldCheck className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
