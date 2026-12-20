@@ -7,15 +7,15 @@ import brandMark from "../../assets/brandMark.svg";
 export function PublicLayout({ children }) {
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
-      <header className="border-b border-hairline bg-surface">
+      <header className="winter-public">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-2.5">
             <img src={brandMark} alt="" className="h-8 w-8" />
             <div>
-              <p className="font-display text-base font-bold leading-tight text-ink">
+              <p className="font-display text-base font-bold leading-tight text-white">
                 Office Feast
               </p>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-sky-100">
                 Event Registration
               </p>
             </div>

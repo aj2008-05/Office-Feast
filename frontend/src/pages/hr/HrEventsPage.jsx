@@ -154,11 +154,11 @@ export function HrEventsPage({ pageLimit = VALIDATION_LIMITS.DEFAULT_PAGE_LIMIT 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Potluck Events</h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Create events, share public employee registration links, and manage event lifecycles.
+      <div className="winter-heading">
+        <div className="winter-events">
+          <h1 className="font-display text-2xl font-bold text-white">Potluck Events</h1>
+          <p className="mt-1 text-sm text-sky-100">
+            Plan a feast, share invitations and track RSVPs.
           </p>
         </div>
 

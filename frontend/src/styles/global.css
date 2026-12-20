@@ -30,3 +30,53 @@
     overflow-x: hidden;
   }
 }
+
+.winter-login {
+  background: radial-gradient(ellipse at top, #c8e5f4, transparent 74%), #eff6fc;
+}
+
+.winter-brand, .winter-events, .winter-public {
+  background: #102e51 url("../assets/winter.svg") right bottom / auto 100% no-repeat;
+}
+
+.winter-brand, .winter-events {
+  border-radius: 1rem;
+  box-shadow: 0 8px 22px #10345716;
+  margin-bottom: 1rem;
+}
+
+.winter-brand {
+  min-height: 170px;
+  padding: 1.25rem;
+  align-items: flex-start;
+  background-size: auto 100px;
+}
+
+.winter-events {
+  padding: 1.4rem;
+  min-height: 148px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.winter-events > * { max-width: min(46%, 24rem); }
+.winter-events h1 { font-size: clamp(1.55rem, 3vw, 2.1rem); }
+.winter-heading { container-type: inline-size; }
+
+.winter-public { background-size: auto 76px; }
+@container (max-width: 660px) {
+  .winter-events {
+    background-size: auto 85px;
+    padding: 1.1rem 1.1rem 5.5rem;
+  }
+  .winter-events > * { max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .winter-public { background-size: auto 48px; }
+  .winter-brand { background-size: auto 86px; }
+}
+@media (max-width: 380px) {
+  .winter-public { background-size: auto 36px; }
+  .winter-brand { min-height: 190px; }
+}
