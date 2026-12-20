@@ -5,7 +5,7 @@ import os
 import re
 from http.client import HTTPSConnection, HTTPException
 
-from .analysis import history
+from .analysis import history, serving_assessment
 from .management import snapshot
 from .validation import ApiError, fields, require, text
 
@@ -17,7 +17,9 @@ def generate(context):
         raise ApiError(503, "SERVICE_UNAVAILABLE", "Assistant unavailable.")
     prompt = ("Explain the requested potluck topics in plain English using only these facts. "
               "Do not calculate numbers, identify anyone, guarantee safety or claim actions. "
-              "Mention missing analysis and treat servings as estimates. "
+              "Treat servings as estimates and recommendations as optional. "
+              "If requested facts are absent, say they are unavailable. "
+              "Never infer that a lack of alerts means a dish is safe. "
               + json.dumps(context))
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]})
     connection = HTTPSConnection("generativelanguage.googleapis.com", timeout=10)
@@ -38,10 +40,58 @@ def generate(context):
         connection.close()
 
 
+def question_topics(question):
+    # Only labels from this list can leave the backend, never the raw question.
+    topics = {
+        "attendance": ("attend", "rsvp", "people", "registr"),
+        "servings": ("enough", "serving", "shortage", "surplus", "portion"),
+        "categories": ("categor", "missing", "contribut", "underrepresent"),
+        "similar dishes": ("similar", "duplicate", "repeated"),
+        "dietary and allergen review": ("diet", "allerg", "conflict", "ingredient", "vegan", "vegetarian"),
+        "priorities": ("priorit", "recommend", "suggest", "alert", "hr review"),
+        "overview": ("overview",),
+    }
+    selected = {k for k, words in topics.items() if any(w in question for w in words)}
+    if not selected and "dish" in question:
+        selected.add("categories")
+    return selected or {"overview"}
+
+
+def aggregate_context(topics, attending, registrations, dishes, current):
+    overview = bool(topics & {"overview", "priorities"})
+    context = {"topics": sorted(topics), "analysisAvailable": current is not None}
+    if overview or "attendance" in topics:
+        context["registrations"] = len(registrations)
+    if overview or topics & {"attendance", "servings"}:
+        context["attending"] = attending
+    if overview or topics & {"categories", "similar dishes"}:
+        context["dishes"] = len(dishes)
+    if current is None:
+        return context
+    if overview or "servings" in topics:
+        context["estimatedServings"] = current["totalEstimatedServings"]
+    if overview or "categories" in topics:
+        context["categories"] = current["categoryDistribution"]
+    if overview:
+        context["findings"] = current["findings"]
+    else:
+        # Use typed analysis alerts to avoid disclosing unrelated findings.
+        kinds = {"categories": {"Category Imbalance"}, "similar dishes": {"Similar Dishes"},
+                 "dietary and allergen review": {"Dietary Review", "Allergen Review"}}
+        wanted = {kind for topic in topics for kind in kinds.get(topic, ())}
+        if wanted:
+            context["findings"] = [a["message"] for a in current["alerts"] if a["type"] in wanted]
+        if "servings" in topics:
+            context["servingAssessment"] = serving_assessment(attending, current["totalEstimatedServings"])
+    return context
+
+
 def ask(store, event, body):
     fields(body, {"question"})
     question = text(body["question"], "question", 2000).casefold()
-    require(not re.search(r"\b(who|whose|names?|emails?|phones?|contacts?|identify|which employee)\b|@",
+    require(not re.search(r"\b(who|whose|names?|e-?mails?|phones?|contacts?|identify|"
+                          r"which (employees?|participants?|attendees?)|"
+                          r"(list|show|give)( me)? (all |the )?(employees?|participants?|attendees?))\b|@",
                           question), "Ask about aggregate event information only.")
     registrations, dishes = snapshot(store, event, store.registrations, store.dishes)
     for row in registrations:
@@ -49,25 +99,18 @@ def ask(store, event, body):
             if len(name) > 1:
                 require(not re.search(r"\b" + re.escape(name) + r"\b", question),
                         "Ask about aggregate event information only.")
-    # Never relay arbitrary user text, free-form tags, names or stored comments.
-    topics = {
-        "attendance": ("attend", "rsvp", "people", "registr"),
-        "servings": ("food", "enough", "serving", "shortage"),
-        "categories": ("categor", "missing", "dish", "contribut"),
-        "dietary and allergen review": ("diet", "allerg", "conflict", "ingredient"),
-        "priorities": ("priorit", "recommend", "suggest", "alert"),
-    }
-    selected = [k for k, words in topics.items() if any(w in question for w in words)]
-    context = {"topics": selected or ["overview"], "registrations": len(registrations),
-               "attending": event["attendanceCount"], "dishes": len(dishes)}
+    topics = question_topics(question)
     runs = history(store, event)
     warning = ""
+    current = None
     if not runs:
         warning = "No analysis has been run. "
     elif runs[0]["isOutdated"]:
         warning = "The latest analysis is outdated. Its findings are excluded. "
     else:
         current = runs[0]
-        context.update(estimatedServings=current["totalEstimatedServings"],
-                       categories=current["categoryDistribution"], findings=current["findings"])
-    return {"answer": warning + generate(context)}
+    context = aggregate_context(topics, event["attendanceCount"], registrations, dishes, current)
+    answer = warning + generate(context)
+    if "dietary and allergen review" in topics:
+        answer += " Verify ingredients and cross-contact risks directly. Declarations cannot guarantee safety."
+    return {"answer": answer}

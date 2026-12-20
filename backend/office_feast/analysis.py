@@ -16,6 +16,15 @@ def similar_count(dishes):
                if a and b and len(a & b) >= 0.8 * len(a | b))
 
 
+def serving_assessment(attending, servings):
+    if not attending:
+        return "No attendees to compare against estimated servings."
+    delta = servings - attending
+    comparison = "shortage" if delta < 0 else "surplus" if delta else "match"
+    return (f"Estimated {comparison} at one serving per attendee. "
+            f"{servings} servings for {attending} attending.")
+
+
 def calculate(registrations, dishes):
     attending = [r for r in registrations if r["rsvpStatus"] == "Attending"]
     allergies = {tag.casefold() for r in attending for tag in r["allergies"]}
@@ -52,13 +61,7 @@ def calculate(registrations, dishes):
     pairs = similar_count(dishes)
     if pairs:
         report("Similar Dishes", f"Review {pairs} similar dish pairs before making changes.")
-    if attending:
-        delta = servings - len(attending)
-        comparison = "shortage" if delta < 0 else "surplus" if delta else "match"
-        report("Serving Estimate", f"Estimated {comparison} at one serving per attendee. "
-               f"{servings} servings for {len(attending)} attending.", delta < 0)
-    else:
-        report("Serving Estimate", "No attendees to compare against estimated servings.", False)
+    report("Serving Estimate", serving_assessment(len(attending), servings), servings < len(attending))
     custom = prefs - {"vegetarian", "vegan", "non-vegetarian"}
     if dietary or custom:
         report("Dietary Review", f"Review {dietary} possible dish conflicts and "

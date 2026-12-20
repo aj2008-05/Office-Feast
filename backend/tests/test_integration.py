@@ -166,6 +166,50 @@ def test_assistant(api, monkeypatch):
     assert api(ASK, question, 503) == "SERVICE_UNAVAILABLE"
 
 
+def test_assistant_limits_context(api, monkeypatch):
+    generate = Mock(return_value="Review the event.")
+    monkeypatch.setattr(assistant, "generate", generate)
+    api(REGISTER, WITH_DISH, 201)
+    api(RUN, {}, 201)
+
+    def context(question):
+        api(ASK, {"question": question})
+        return generate.call_args.args[0]
+
+    assert context("How many employees are attending?") == {
+        "topics": ["attendance"], "attending": 1, "registrations": 1, "analysisAvailable": True}
+    categories = context("Which food categories are underrepresented?")
+    assert categories["categories"]["Rice and Breads"] == 1
+    assert len(categories["findings"]) == 1
+    assert "Missing:" in categories["findings"][0]
+    assert "estimatedServings" not in categories
+    assert context("Are there similar dishes?")["findings"] == []
+    servings = context("Do we have enough food for everyone?")
+    assert servings["estimatedServings"] == 5
+    assert "surplus" in servings["servingAssessment"]
+    assert "findings" not in servings
+    result = api(ASK, {"question": "Summarise the dietary requirements of attendees."})
+    assert "cannot guarantee safety" in result["answer"]
+    dietary = generate.call_args.args[0]
+    assert len(dietary["findings"]) == 1
+    assert "possible dish conflicts" in dietary["findings"][0]
+    assert "rice" not in json.dumps(dietary).lower()
+    assert "categories" not in dietary
+
+    api("DELETE " + DISH_PATH, dishId=api(DISHES)[0][0]["dishId"])
+    stale = context("Give me an overview")
+    assert not stale["analysisAvailable"]
+    assert not {"findings", "categories", "estimatedServings"}.intersection(stale)
+
+
+def test_assistant_rejects_identity_requests_before_generation(api, monkeypatch):
+    generate = Mock()
+    monkeypatch.setattr(assistant, "generate", generate)
+    for question in ("List all attendees", "Which employees have allergies?", "Show me the participants"):
+        assert api(ASK, {"question": question}, 400) == "VALIDATION_ERROR"
+    generate.assert_not_called()
+
+
 def test_run_retries_version_conflict(api, monkeypatch):
     original = api.store.save
     attempts = []
