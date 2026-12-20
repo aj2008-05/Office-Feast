@@ -13,6 +13,9 @@ import { DesignSystemGalleryPage } from "./pages/dev/DesignSystemGalleryPage.jsx
 import { CreateEventPage } from "./pages/hr/CreateEventPage.jsx";
 import { EditEventPage } from "./pages/hr/EditEventPage.jsx";
 import { EventDetailsPage } from "./pages/hr/EventDetailsPage.jsx";
+import { EventDishesPage } from "./pages/hr/EventDishesPage.jsx";
+import { EventOverviewPage } from "./pages/hr/EventOverviewPage.jsx";
+import { EventRegistrationsPage } from "./pages/hr/EventRegistrationsPage.jsx";
 import { HrEventsPage } from "./pages/hr/HrEventsPage.jsx";
 import { PublicRegistrationPage } from "./pages/public/PublicRegistrationPage.jsx";
 import { NotFoundPage } from "./pages/NotFoundPage.jsx";
@@ -44,7 +47,11 @@ export function App() {
                 <Route path="/hr" element={<Navigate to="/hr/events" replace />} />
                 <Route path="/hr/events" element={<HrEventsPage />} />
                 <Route path="/hr/events/new" element={<CreateEventPage />} />
-                <Route path="/hr/events/:eventId" element={<EventDetailsPage />} />
+                <Route path="/hr/events/:eventId" element={<EventDetailsPage />}>
+                  <Route index element={<EventOverviewPage />} />
+                  <Route path="registrations" element={<EventRegistrationsPage />} />
+                  <Route path="dishes" element={<EventDishesPage />} />
+                </Route>
                 <Route path="/hr/events/:eventId/edit" element={<EditEventPage />} />
                 <Route path="/hr/*" element={<NotFoundPage />} />
                 {import.meta.env.DEV && (

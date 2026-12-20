@@ -1,13 +1,14 @@
-import { FOOD_CATEGORIES } from "../config/constants.js";
+import { DIETARY_CLASSIFICATIONS, FOOD_CATEGORIES } from "../config/constants.js";
 import { normalizeText } from "./formatters.js";
 
 /**
  * Computes live display metrics strictly following PROJECT_SPEC §6.1:
  * - RSVP totals count all accepted registrations.
  * - Food intent and dietary preferences count Attending registrations only.
+ * - Category and dietary classification counts iterate all submitted dishes.
  * - Recent activity returns the 5 newest registrations by createdAt descending.
  */
-export function computeEventOverviewMetrics(registrations = [], dishes = []) {
+export function computeEventOverviewMetrics(registrations = [], dishes = [], event = null) {
   const attending = registrations.filter((r) => r.rsvpStatus === "Attending");
   const notAttending = registrations.filter((r) => r.rsvpStatus === "Not Attending");
 
@@ -15,16 +16,33 @@ export function computeEventOverviewMetrics(registrations = [], dishes = []) {
   const notBringingFoodCount = attending.length - bringingFoodCount;
 
   const categoryDistribution = Object.fromEntries(FOOD_CATEGORIES.map((cat) => [cat, 0]));
+  const dietaryClassificationDistribution = Object.fromEntries(
+    DIETARY_CLASSIFICATIONS.map((label) => [label, 0])
+  );
   let totalEstimatedServings = 0;
 
   for (const dish of dishes) {
     if (Object.prototype.hasOwnProperty.call(categoryDistribution, dish.category)) {
       categoryDistribution[dish.category] += 1;
     }
+    const classification = Array.isArray(dish.dietaryClassification)
+      ? dish.dietaryClassification[0]
+      : undefined;
+    if (
+      classification &&
+      Object.prototype.hasOwnProperty.call(dietaryClassificationDistribution, classification)
+    ) {
+      dietaryClassificationDistribution[classification] += 1;
+    }
     if (typeof dish.estimatedServings === "number" && dish.estimatedServings > 0) {
       totalEstimatedServings += dish.estimatedServings;
     }
   }
+
+  const maxParticipants =
+    typeof event?.maxParticipants === "number" ? event.maxParticipants : null;
+  const remainingCapacity =
+    maxParticipants !== null ? Math.max(0, maxParticipants - attending.length) : null;
 
   const dietaryPreferencesMap = new Map();
   const attendeeAllergiesMap = new Map();
@@ -66,9 +84,17 @@ export function computeEventOverviewMetrics(registrations = [], dishes = []) {
     notAttendingCount: notAttending.length,
     bringingFoodCount,
     notBringingFoodCount,
+    maxParticipants,
+    remainingCapacity,
     totalDishes: dishes.length,
     totalEstimatedServings,
     categoryDistribution,
+    missingCategories: FOOD_CATEGORIES.filter((cat) => categoryDistribution[cat] === 0),
+    dietaryClassificationDistribution,
+    dietaryClassificationCounts: DIETARY_CLASSIFICATIONS.map((label) => ({
+      name: label,
+      count: dietaryClassificationDistribution[label] || 0,
+    })),
     dietaryPreferenceCounts: Array.from(dietaryPreferencesMap.entries()).map(([name, count]) => ({
       name,
       count,

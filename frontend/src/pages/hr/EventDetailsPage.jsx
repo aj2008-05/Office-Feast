@@ -1,35 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useOutlet, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Copy,
-  ExternalLink,
+  LayoutDashboard,
   Lock,
-  Mail,
-  MapPin,
   Pencil,
-  Phone,
-  PlayCircle,
   RefreshCw,
   Trash2,
-  User,
   Users,
-  XCircle,
+  UtensilsCrossed,
 } from "lucide-react";
 import { apiClient } from "../../api/apiClient.js";
+import { EventWorkspaceContext, useEventWorkspace } from "../../hooks/useEventWorkspace.js";
 import { useToast } from "../../hooks/useToast.js";
 import { buildPublicRegistrationUrl, copyTextToClipboard } from "../../utils/clipboard.js";
-import { formatEventSchedule, formatIstDateTime } from "../../utils/formatters.js";
+import { formatIstDateTime } from "../../utils/formatters.js";
 import { getEventTransitionEligibility } from "../../utils/validation.js";
 import { AlertBanner } from "../../components/ui/AlertBanner.jsx";
 import { Badge } from "../../components/ui/Badge.jsx";
 import { Button } from "../../components/ui/Button.jsx";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/Card.jsx";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
 import { SkeletonCard } from "../../components/ui/Skeleton.jsx";
+import { Tabs } from "../../components/ui/Tabs.jsx";
+import { EventOverviewPage } from "./EventOverviewPage.jsx";
 
 const STATUS_BADGE = {
   Open: "success",
@@ -38,86 +31,44 @@ const STATUS_BADGE = {
   Completed: "neutral",
 };
 
-function getPublicLinkNotice(event, deadlineExpired) {
-  switch (event.status) {
-    case "Draft":
-      return {
-        variant: "warning",
-        title: "Draft — Public link not yet active",
-        message:
-          "Employees opening this link while the event is in Draft will see an unavailable notice (404). Open registration when ready.",
-      };
-    case "Open":
-      if (deadlineExpired) {
-        return {
-          variant: "warning",
-          title: "Open — Registration deadline has passed",
-          message:
-            "Deadline expiry stops new submissions automatically without changing status. Close the event or update the deadline in Edit Event.",
-        };
-      }
-      return {
-        variant: "success",
-        title: "Live — Accepting employee registrations",
-        message: "Share this link with employees so they can view details and RSVP without logging in.",
-      };
-    case "Closed":
-      return {
-        variant: "info",
-        title: "Closed — Submissions disabled",
-        message:
-          "Employees visiting this link can read event details, but new registrations and dish submissions are blocked.",
-      };
-    case "Completed":
-      return {
-        variant: "neutral",
-        title: "Completed — Historical archive",
-        message:
-          "This event has concluded. Public links show event details with submissions disabled.",
-      };
-    default:
-      return null;
-  }
-}
-
+/**
+ * Shared Event Workspace shell for /hr/events/:eventId (Overview, Registrations, Dishes).
+ */
 export function EventDetailsPage() {
   const { eventId } = useParams();
   const navigate = useNavigate();
+  const outlet = useOutlet();
   const { showToast } = useToast();
 
-  const [event, setEvent] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const workspace = useEventWorkspace(eventId);
+  const {
+    event,
+    registrations,
+    dishes,
+    dishesByRegistrationId,
+    metrics,
+    duplicateGroups,
+    duplicateRegistrationIds,
+    loading,
+    refreshing,
+    error,
+    lastSyncedAt,
+    refresh,
+    reload,
+  } = workspace;
+
   const [actionError, setActionError] = useState("");
   const [transitioningTo, setTransitioningTo] = useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  const loadEvent = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    setActionError("");
-    try {
-      const res = await apiClient.getEventDetails(eventId);
-      setEvent(res.data);
-    } catch (err) {
-      setError(err.message || "Unable to load event details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    loadEvent();
-  }, [loadEvent]);
 
   const handleStatusTransition = async (nextStatus) => {
     if (!event || transitioningTo) return;
     setTransitioningTo(nextStatus);
     setActionError("");
     try {
-      const res = await apiClient.updateEventStatus(event.eventId, nextStatus);
-      setEvent(res.data);
+      await apiClient.updateEventStatus(event.eventId, nextStatus);
+      await refresh();
       showToast({
         title: `Event ${nextStatus.toLowerCase()}`,
         description: `Status updated to ${nextStatus}.`,
@@ -179,7 +130,7 @@ export function EventDetailsPage() {
     );
   }
 
-  if (error || !event) {
+  if (!event) {
     return (
       <div className="space-y-4">
         <Link to="/hr/events">
@@ -192,7 +143,7 @@ export function EventDetailsPage() {
           variant="danger"
           title="Could not load event"
           action={
-            <Button variant="secondary" size="sm" onClick={loadEvent}>
+            <Button variant="secondary" size="sm" onClick={reload}>
               Retry
             </Button>
           }
@@ -204,12 +155,34 @@ export function EventDetailsPage() {
   }
 
   const eligibility = getEventTransitionEligibility(event);
-  const publicUrl = buildPublicRegistrationUrl(event.eventId);
-  const linkNotice = getPublicLinkNotice(event, eligibility.deadlineExpired);
+  const basePath = `/hr/events/${encodeURIComponent(event.eventId)}`;
+  const tabItems = [
+    {
+      id: "overview",
+      label: "Overview",
+      to: basePath,
+      end: true,
+      icon: LayoutDashboard,
+    },
+    {
+      id: "registrations",
+      label: "Registrations",
+      to: `${basePath}/registrations`,
+      icon: Users,
+      count: registrations.length,
+    },
+    {
+      id: "dishes",
+      label: "Dishes",
+      to: `${basePath}/dishes`,
+      icon: UtensilsCrossed,
+      count: dishes.length,
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Top Navigation & Header */}
+      {/* Top Navigation & Snapshot Sync Bar */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link to="/hr/events">
@@ -218,10 +191,17 @@ export function EventDetailsPage() {
               Back to Events
             </Button>
           </Link>
-          <Button variant="ghost" size="sm" onClick={loadEvent}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            {lastSyncedAt && (
+              <span className="text-xs text-ink-muted tabular-nums">
+                Synced: {formatIstDateTime(lastSyncedAt)}
+              </span>
+            )}
+            <Button variant="ghost" size="sm" loading={refreshing} onClick={refresh}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
@@ -240,7 +220,7 @@ export function EventDetailsPage() {
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {eligibility.canEdit && (
-              <Link to={`/hr/events/${encodeURIComponent(event.eventId)}/edit`}>
+              <Link to={`${basePath}/edit`}>
                 <Button variant="secondary" size="md">
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Edit Event
@@ -249,11 +229,7 @@ export function EventDetailsPage() {
             )}
 
             {eligibility.canDelete && (
-              <Button
-                variant="danger"
-                size="md"
-                onClick={() => setDeleteDialogOpen(true)}
-              >
+              <Button variant="danger" size="md" onClick={() => setDeleteDialogOpen(true)}>
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Delete Event
               </Button>
@@ -261,6 +237,20 @@ export function EventDetailsPage() {
           </div>
         </div>
       </div>
+
+      {error && (
+        <AlertBanner
+          variant="warning"
+          title="Snapshot refresh interrupted"
+          action={
+            <Button variant="secondary" size="sm" onClick={refresh}>
+              Retry Refresh
+            </Button>
+          }
+        >
+          {error}
+        </AlertBanner>
+      )}
 
       {actionError && (
         <AlertBanner variant="danger" title="Action failed">
@@ -272,237 +262,56 @@ export function EventDetailsPage() {
         <AlertBanner variant="info" title="Read-Only Completed Archive">
           <span className="inline-flex items-center gap-1.5">
             <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Completed events cannot be modified, reopened, or deleted.
+            Completed events cannot be modified, reopened, or deleted. Registrations and dishes
+            are preserved in read-only mode.
           </span>
         </AlertBanner>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Full Event Information */}
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle>Event Logistics & Contact Details</CardTitle>
-            <CardDescription>
-              Schedule times are displayed in office timezone (Asia/Kolkata, IST).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <Calendar className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Event Schedule
-                </dt>
-                <dd className="text-sm font-medium text-ink">
-                  {formatEventSchedule(event.eventDate, event.startTime, event.endTime)}
-                </dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <MapPin className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Venue
-                </dt>
-                <dd className="text-sm font-medium text-ink">{event.venue}</dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <Clock className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Registration Deadline
-                </dt>
-                <dd className="text-sm font-medium text-ink tabular-nums">
-                  {formatIstDateTime(event.registrationDeadline)}
-                </dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <Users className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Attending Capacity
-                </dt>
-                <dd className="text-sm font-medium text-ink">
-                  {typeof event.maxParticipants === "number"
-                    ? `${event.maxParticipants} max attending`
-                    : "Unlimited"}
-                </dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <User className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Organiser
-                </dt>
-                <dd className="text-sm font-medium text-ink">{event.organiserName}</dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  <Mail className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                  Contact Email
-                </dt>
-                <dd className="text-sm font-medium text-ink break-words">{event.organiserEmail}</dd>
-              </div>
-
-              {event.organiserPhone && (
-                <div className="space-y-1">
-                  <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
-                    <Phone className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
-                    Contact Phone
-                  </dt>
-                  <dd className="text-sm font-medium text-ink tabular-nums">
-                    {event.organiserPhone}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="border-t border-hairline pt-4 grid gap-2 text-xs text-ink-muted sm:grid-cols-2">
-              <p className="font-mono truncate">ID: {event.eventId}</p>
-              <p className="tabular-nums sm:text-right">
-                Last updated: {formatIstDateTime(event.updatedAt)}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Right: Public Registration Link & Lifecycle Controls */}
-        <div className="space-y-6 lg:col-span-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Public Registration Link</CardTitle>
-              <CardDescription>
-                Employees RSVP through this link without creating an account.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {linkNotice && (
-                <AlertBanner variant={linkNotice.variant} title={linkNotice.title}>
-                  {linkNotice.message}
-                </AlertBanner>
-              )}
-
-              <div className="rounded-lg border border-hairline bg-subtle p-3">
-                <p className="font-mono text-xs text-ink break-all select-all">{publicUrl}</p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" onClick={handleCopyLink}>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  Copy Link
-                </Button>
-
-                {event.status !== "Draft" && (
-                  <a
-                    href={`/register/${encodeURIComponent(event.eventId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Button variant="secondary" size="sm">
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      Preview Public Page
-                    </Button>
-                  </a>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Lifecycle Status Management</CardTitle>
-              <CardDescription>
-                Allowed transitions: Draft → Open → Closed → Open / Completed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {event.status === "Draft" && (
-                <div className="space-y-2">
-                  <Button
-                    variant="accent"
-                    className="w-full"
-                    disabled={!eligibility.canOpen || Boolean(transitioningTo)}
-                    loading={transitioningTo === "Open"}
-                    onClick={() => handleStatusTransition("Open")}
-                  >
-                    <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                    Open Registration
-                  </Button>
-                  {eligibility.openBlockedReason && (
-                    <p className="text-xs text-[#B91C1C]">{eligibility.openBlockedReason}</p>
-                  )}
-                </div>
-              )}
-
-              {event.status === "Open" && (
-                <div className="space-y-2">
-                  <Button
-                    variant="secondary"
-                    className="w-full"
-                    disabled={Boolean(transitioningTo)}
-                    loading={transitioningTo === "Closed"}
-                    onClick={() => handleStatusTransition("Closed")}
-                  >
-                    <XCircle className="h-4 w-4" aria-hidden="true" />
-                    Close Registration
-                  </Button>
-                  <p className="text-xs text-ink-muted">{eligibility.deleteBlockedReason}</p>
-                </div>
-              )}
-
-              {event.status === "Closed" && (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Button
-                      variant="accent"
-                      className="w-full"
-                      disabled={!eligibility.canReopen || Boolean(transitioningTo)}
-                      loading={transitioningTo === "Open"}
-                      onClick={() => handleStatusTransition("Open")}
-                    >
-                      <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                      Reopen Registration
-                    </Button>
-                    {eligibility.openBlockedReason && (
-                      <p className="text-xs text-[#B91C1C]">{eligibility.openBlockedReason}</p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 border-t border-hairline pt-3">
-                    <Button
-                      variant="primary"
-                      className="w-full"
-                      disabled={!eligibility.canComplete || Boolean(transitioningTo)}
-                      loading={transitioningTo === "Completed"}
-                      onClick={() => handleStatusTransition("Completed")}
-                    >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      Mark Event Completed
-                    </Button>
-                    {eligibility.completeBlockedReason && (
-                      <p className="text-xs text-ink-secondary">
-                        {eligibility.completeBlockedReason}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {event.status === "Completed" && (
-                <p className="text-xs text-ink-secondary">
-                  No further lifecycle transitions are permitted for Completed events.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+      {/* Workspace Tabs + Reserved Future Modules */}
+      <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between border-b border-hairline">
+        <Tabs
+          items={tabItems}
+          ariaLabel="Event dashboard sections"
+          className="border-b-0 flex-1"
+        />
+        <div className="flex flex-wrap items-center gap-1.5 pb-2 xl:pb-0">
+          <span
+            aria-disabled="true"
+            className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-1 text-[11px] font-medium text-ink-muted"
+          >
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            Analysis (Stage 7)
+          </span>
+          <span
+            aria-disabled="true"
+            className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-1 text-[11px] font-medium text-ink-muted"
+          >
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            AI Assistant (Stage 8)
+          </span>
         </div>
       </div>
 
-      {/* Stage 6-8 Notice */}
-      <AlertBanner variant="info" title="Event Registrations, Dishes, Analysis & AI Assistant">
-        Live attendee tables, dish management, Python analysis charts, CSV export, and Gemini AI
-        assistant panels will integrate into this event workspace in Stages 6–8.
-      </AlertBanner>
+      {/* Active Sub-View */}
+      <EventWorkspaceContext.Provider
+        value={{
+          event,
+          registrations,
+          dishes,
+          dishesByRegistrationId,
+          metrics,
+          duplicateGroups,
+          duplicateRegistrationIds,
+          eligibility,
+          transitioningTo,
+          handleStatusTransition,
+          handleCopyLink,
+          refresh,
+        }}
+      >
+        {outlet || <EventOverviewPage />}
+      </EventWorkspaceContext.Provider>
 
       <ConfirmDialog
         isOpen={deleteDialogOpen}

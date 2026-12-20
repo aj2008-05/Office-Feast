@@ -44,20 +44,44 @@ describe("Event overview metrics and HR duplicate review helpers", () => {
       registrationId: "r1",
       dishName: "Paneer Tikka",
       category: "Starters",
+      dietaryClassification: ["Vegetarian"],
       estimatedServings: 8,
       declaredAllergens: ["Milk"],
+    },
+    {
+      dishId: "d2",
+      registrationId: "r1",
+      dishName: "Fruit Punch",
+      category: "Beverages",
+      dietaryClassification: ["Vegan"],
+      estimatedServings: 12,
+      declaredAllergens: [],
     },
   ];
 
   it("counts food intent and dietary preferences among Attending registrations only", () => {
-    const metrics = computeEventOverviewMetrics(registrations, dishes);
+    const metrics = computeEventOverviewMetrics(registrations, dishes, { maxParticipants: 10 });
     expect(metrics.totalRegistrations).toBe(3);
     expect(metrics.attendingCount).toBe(2);
     expect(metrics.notAttendingCount).toBe(1);
     expect(metrics.bringingFoodCount).toBe(1);
     expect(metrics.notBringingFoodCount).toBe(1);
-    expect(metrics.totalDishes).toBe(1);
-    expect(metrics.totalEstimatedServings).toBe(8);
+    expect(metrics.maxParticipants).toBe(10);
+    expect(metrics.remainingCapacity).toBe(8);
+    expect(metrics.totalDishes).toBe(2);
+    expect(metrics.totalEstimatedServings).toBe(20);
+    expect(metrics.dietaryClassificationDistribution).toEqual({
+      Vegetarian: 1,
+      "Non-vegetarian": 0,
+      Vegan: 1,
+      "Other / Not specified": 0,
+    });
+    expect(metrics.missingCategories).toEqual([
+      "Main Course",
+      "Rice and Breads",
+      "Desserts",
+      "Snacks",
+    ]);
     expect(metrics.dietaryPreferenceCounts).toEqual([
       { name: "Vegetarian", count: 1 },
       { name: "Vegan", count: 1 },
