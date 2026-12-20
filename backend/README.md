@@ -1,6 +1,6 @@
 # Office Feast backend
 
-The first workflow covers creating a Draft or Open event, reading HR event details, changing status, displaying public details and registering with optional dishes. See the [API contract](../docs/API_CONTRACT.md#operations). Other operations are pending.
+All 19 [API operations](../docs/API_CONTRACT.md#operations) have Python handlers. Local tests exercise event lifecycle, registrations, dishes, analysis, alerts, pagination and the assistant. Live integrations are unverified.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ From the backend folder, run the offline workflow or the entire test suite.
 .\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q
 ```
 
-Tests invoke the handler in process with synthetic API Gateway requests, a versioned in-memory test store and a mocked DynamoDB client. No AWS credentials or network connections are needed for tests.
+Tests invoke the handler in process with synthetic API Gateway requests, a versioned in-memory test store, Moto DynamoDB tables and mocked Gemini HTTPS responses. No AWS credentials or network connections are needed for tests.
 
 ## Lambda integration
 
@@ -31,5 +31,13 @@ The handler path is `office_feast.handler.lambda_handler` with this directory as
 | `EVENTS_TABLE` | Defaults to `Events` |
 | `REGISTRATIONS_TABLE` | Defaults to `Registrations` |
 | `DISHES_TABLE` | Defaults to `Dishes` |
+| `ANALYSIS_RESULTS_TABLE` | Defaults to `AnalysisResults` |
+| `PAGE_TOKEN_SECRET` | Private random signing secret of at least 32 characters shared by all Lambda instances. Rotating it invalidates outstanding page tokens. |
+| `GEMINI_API_KEY` | Backend-only Gemini credential |
+| `GEMINI_MODEL` | Enabled Gemini model ID without the models/ prefix |
+
+Use secure configuration for secrets. Never include credentials in source, logs or frontend settings. Provide a verified Cognito subject claim for pagination. Set up access to the four tables for consistent reads, scans, conditional writes, transactions and batch cleanup. The implementation uses complete table scans and in-memory sorting for small MVP datasets. Benchmark before increasing dataset size.
+
+The assistant maps questions to supported topics locally and sends aggregate data and generated summaries only. Unknown topics fall back to an overview. Responses are advisory. Verify managed login, gateway authorisation, pagination, table permissions, throttling, timeout settings and model availability in an authorised environment before deployment.
 
 The Lambda entry point uses real DynamoDB. Use the tests for offline execution. Cloud configuration, deployment and live verification are separate steps requiring owner approval.

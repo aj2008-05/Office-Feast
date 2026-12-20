@@ -10,7 +10,8 @@ from functools import lru_cache
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-from . import service
+from . import analysis, assistant, management, service
+from .paging import Page, paginate
 from .storage import DynamoStore
 from .validation import ApiError
 
@@ -49,11 +50,32 @@ def parse_body(request):
 
 def dispatch(request, store, clock):
     route = request.get("routeKey", "")
-    if " /hr/" in route:
+    if route.startswith(("GET /hr/", "POST /hr/", "PUT /hr/", "DELETE /hr/")):
         authorise(request)
     if route == "POST /hr/events":
         return 201, service.create(store, parse_body(request), clock())
-    event_id = (request.get("pathParameters") or {}).get("eventId")
+    params = request.get("pathParameters") or {}
+    if route == "GET /hr/events":
+        status = (request.get("queryStringParameters") or {}).get("status")
+        if status is not None and status not in ("Draft", "Open", "Closed", "Completed"):
+            raise ApiError(400, "VALIDATION_ERROR", "Invalid status filter.")
+        keys = {"eventId", "eventName", "eventDate", "status"}
+        rows = [service.project(e, keys) for e in store.rows(store.events)
+                if not e.get("deletingAt") and (not status or status == e["status"])]
+        rows.sort(key=lambda e: e["eventId"])
+        rows.sort(key=lambda e: e["eventDate"], reverse=True)
+        return 200, paginate(request, rows, status)
+    child_routes = {
+        "/hr/registrations/{registrationId}": "registration",
+        "/hr/dishes/{dishId}": "dish",
+    }
+    for path, kind in child_routes.items():
+        key = kind + "Id"
+        if route in ("PUT " + path, "DELETE " + path):
+            delete = route.startswith("DELETE")
+            body = None if delete else parse_body(request)
+            return 200, management.modify_child(store, kind, params[key], body, clock(), delete=delete)
+    event_id = params.get("eventId")
     if not event_id:
         raise ApiError(404, "EVENT_NOT_FOUND", "Event not found.")
     if route == "GET /public/events/{eventId}":
@@ -65,6 +87,30 @@ def dispatch(request, store, clock):
         return 200, service.change_status(store, event_id, parse_body(request), clock())
     if route == "POST /public/events/{eventId}/registrations":
         return 201, service.register(store, event_id, lambda: parse_body(request), clock)
+    if route == "PUT /hr/events/{eventId}":
+        return 200, management.edit_event(store, event_id, parse_body(request), clock())
+    if route == "DELETE /hr/events/{eventId}":
+        return 200, management.delete_event(store, event_id, clock())
+    if " /hr/" not in route:
+        raise ApiError(404, "EVENT_NOT_FOUND", "Event not found.")
+    event = service.read(store, event_id)
+    if route in ("GET /hr/events/{eventId}/registrations", "GET /hr/events/{eventId}/dishes"):
+        table = store.dishes if route.endswith("/dishes") else store.registrations
+        rows, = management.snapshot(store, event, table)
+        rows.sort(key=lambda row: row[store.keys[table]])
+        rows.sort(key=lambda row: datetime.fromisoformat(row["createdAt"]), reverse=True)
+        return 200, paginate(request, rows)
+    if route == "POST /hr/events/{eventId}/analyse":
+        return 201, analysis.run(store, event, parse_body(request), clock())
+    if route == "GET /hr/events/{eventId}/analysis/latest":
+        rows = analysis.history(store, event)
+        return 200, rows[0] if rows else None
+    if route == "GET /hr/events/{eventId}/analysis/history":
+        return 200, paginate(request, analysis.history(store, event))
+    if route == "PUT /hr/events/{eventId}/alerts/{alertId}":
+        return 200, analysis.update_alert(store, event, params["alertId"], parse_body(request), clock())
+    if route == "POST /hr/events/{eventId}/assistant":
+        return 200, assistant.ask(store, event, parse_body(request))
     raise ApiError(404, "EVENT_NOT_FOUND", "Event not found.")
 
 
@@ -76,7 +122,10 @@ def dynamo():
 def handle(request, store_factory, clock):
     try:
         status, data = dispatch(request, store_factory(), clock)
-        payload = {"success": True, "data": data}
+        if isinstance(data, Page):
+            payload = {"success": True, "data": data.rows, "nextToken": data.token}
+        else:
+            payload = {"success": True, "data": data}
     except ApiError as error:
         status = error.status
         payload = {"success": False, "message": str(error), "error": error.code}
