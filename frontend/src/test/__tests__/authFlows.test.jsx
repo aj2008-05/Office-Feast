@@ -11,6 +11,7 @@ import { useAuth } from "../../hooks/useAuth.js";
 import { AccessDeniedPage } from "../../pages/auth/AccessDeniedPage.jsx";
 import { AuthCallbackPage } from "../../pages/auth/AuthCallbackPage.jsx";
 import { LoginPage } from "../../pages/auth/LoginPage.jsx";
+import { DemoPage } from "../../pages/DemoPage.jsx";
 import { PublicRegistrationPage } from "../../pages/public/PublicRegistrationPage.jsx";
 import { ToastProvider } from "../../state/ToastContext.jsx";
 
@@ -54,6 +55,7 @@ function renderWithRouter(initialEntries, extraProps = {}) {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/demo" element={<DemoPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route path="/access-denied" element={<AccessDeniedPage />} />
             <Route path="/register/:eventId" element={<PublicRegistrationPage />} />
@@ -229,6 +231,31 @@ describe("Stage 3 Authentication, PKCE, Protected Routes & Session Lifecycle", (
 
     expect(sessionStorage.getItem("office_feast_pkce_handshake")).toBeNull();
     expect(localStorage.length).toBe(0);
+  });
+
+  it("isolates new accounts from HR even with a saved HR destination", async () => {
+    ENV.cognitoDomain = "https://auth.example.com";
+    ENV.cognitoClientId = "demo_client";
+    ENV.cognitoRedirectUri = "http://localhost:5173/auth/callback";
+    sessionStorage.setItem("office_feast_pkce_handshake", JSON.stringify({
+      state: "demo", codeVerifier: "test_verifier", returnTo: "/hr/events/new", createdAt: Date.now(),
+    }));
+    const token = makeJwt({
+      token_use: "access", sub: "judge", client_id: ENV.cognitoClientId,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ access_token: token }), { status: 200 })
+    );
+    renderWithRouter(["/auth/callback?code=demo_code&state=demo"]);
+    expect(await screen.findByText("Office Feast · Demo")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Event name"), "Judge lunch");
+    await user.click(screen.getByRole("button", { name: "Create Event" }));
+    await user.type(screen.getByLabelText("Dish name"), "Rice");
+    await user.click(screen.getByRole("button", { name: "Add RSVP" }));
+    expect(screen.getByText(/1 ornament ·/)).toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("rejects Cognito callback with mismatched state", async () => {
