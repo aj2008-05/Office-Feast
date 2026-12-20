@@ -138,11 +138,12 @@ export const CSV_COLUMNS = [
 ];
 
 export const ASSISTANT_SUGGESTED_QUESTIONS = [
-  "Do we have enough food for the expected attendance?",
-  "Which food categories are missing or underrepresented?",
-  "Are there any potential dietary or allergen review flags?",
+  "Do we have enough food for everyone?",
+  "Which food categories are underrepresented?",
+  "Are there any potential dietary conflicts?",
   "Are too many participants bringing similar dishes?",
-  "What should HR prioritise before the event?",
+  "What should HR review before the event?",
+  "Summarize the latest analysis.",
 ];
 
 export const FOOD_SAFETY_DISCLAIMER =

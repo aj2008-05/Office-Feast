@@ -987,7 +987,11 @@ export const mockApi = {
     if (!event) throwApiError("Event not found.", 404, ERROR_CODES.EVENT_NOT_FOUND);
 
     const lower = question.toLowerCase();
-    if (/\b(who|whose|name|names|email|phone|contact|rahul|ananya|sam|kavya)\b/.test(lower)) {
+    if (
+      /\b(who|whose|name|names|email|emails|phone|contact|attendee list|employee list|rahul|ananya|sam|kavya|dev|priya|arjun|neha|rohan|sana|vikram)\b/.test(
+        lower
+      )
+    ) {
       throwApiError(
         "Questions requesting identifiable employee information cannot be answered by the assistant.",
         400,
@@ -1016,20 +1020,45 @@ export const mockApi = {
       : "";
 
     const missingCats = FOOD_CATEGORIES.filter((c) => (latest.categoryDistribution?.[c] || 0) === 0);
+    const totalDishes = Object.values(latest.categoryDistribution || {}).reduce(
+      (sum, count) => sum + (Number(count) || 0),
+      0
+    );
+    const underrepresentedCats = FOOD_CATEGORIES.filter(
+      (c) => (latest.categoryDistribution?.[c] || 0) > 0 && latest.categoryDistribution[c] * 12 < totalDishes
+    );
+    const pendingAlerts = (latest.alerts || []).filter((a) => a.status === "Pending");
 
     let answerBody = "";
     if (lower.includes("enough") || lower.includes("serving")) {
       answerBody = `In the latest analysis, there are ${latest.totalEstimatedServings} estimated servings across ${latest.attendanceCount} confirmed attending participants. Remember that serving counts are employee estimates and assume roughly one serving per attendee.`;
-    } else if (lower.includes("category") || lower.includes("missing") || lower.includes("under")) {
+    } else if (
+      lower.includes("category") ||
+      lower.includes("categories") ||
+      lower.includes("missing") ||
+      lower.includes("under") ||
+      lower.includes("balanc")
+    ) {
+      const gapParts = [];
+      if (missingCats.length > 0) gapParts.push(`Missing categories (0 dishes): ${missingCats.join(", ")}.`);
+      if (underrepresentedCats.length > 0)
+        gapParts.push(`Underrepresented categories: ${underrepresentedCats.join(", ")}.`);
       answerBody =
-        missingCats.length > 0
-          ? `Categories with zero dishes in the analysed snapshot: ${missingCats.join(", ")}. You may encourage volunteers for those areas.`
-          : "All six supported food categories currently have at least one dish in the analysed snapshot.";
-    } else if (lower.includes("allerg") || lower.includes("diet")) {
+        gapParts.length > 0
+          ? `${gapParts.join(" ")} You may encourage volunteers in those categories.`
+          : "All six supported food categories currently have balanced representation in the analysed snapshot.";
+    } else if (lower.includes("similar") || lower.includes("duplicate")) {
+      const simFinding = (latest.findings || []).find((f) => f.toLowerCase().includes("similar"));
+      answerBody = simFinding
+        ? `${simFinding} As an advisory check, HR can review the Dishes tab before asking volunteers to adjust.`
+        : "No similar dish name pairs were flagged in the latest analysed snapshot.";
+    } else if (lower.includes("allerg") || lower.includes("diet") || lower.includes("conflict")) {
       answerBody =
-        "The analysis flags potential dietary and declared allergen overlaps strictly from self-reported tags. Always confirm ingredients directly with contributors, as the platform cannot guarantee food safety.";
+        "The analysis flags potential dietary and declared allergen overlaps strictly from self-reported tags. Always confirm ingredients directly with contributors, as Office Feast cannot guarantee food safety or absence of cross-contamination.";
+    } else if (lower.includes("review") || lower.includes("priorit") || lower.includes("improv")) {
+      answerBody = `There are ${pendingAlerts.length} pending alert(s) and ${missingCats.length} missing food categories in the latest snapshot (${latest.attendanceCount} confirmed attendees, ${latest.totalEstimatedServings} estimated servings). Consider reviewing pending dietary/allergen alerts first and encouraging volunteers for empty categories.`;
     } else {
-      answerBody = `Event overview (${event.eventName}): ${latest.attendanceCount} confirmed attendees and ${latest.totalEstimatedServings} estimated servings in the latest snapshot. Key findings: ${latest.findings.join(" ")}`;
+      answerBody = `Event overview (${event.eventName}): ${latest.attendanceCount} confirmed attendees, ${totalDishes} analysed dishes, and ${latest.totalEstimatedServings} estimated servings. Key findings: ${latest.findings.join(" ")}`;
     }
 
     return {

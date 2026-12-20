@@ -8,12 +8,14 @@ import {
   Lock,
   Pencil,
   RefreshCw,
+  Sparkles,
   Trash2,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
 import { apiClient } from "../../api/apiClient.js";
 import { fetchConsistentEventSnapshot } from "../../api/paginatedFetch.js";
+import { useEventAssistant } from "../../hooks/useEventAssistant.js";
 import { EventWorkspaceContext, useEventWorkspace } from "../../hooks/useEventWorkspace.js";
 import { useToast } from "../../hooks/useToast.js";
 import { buildPublicRegistrationUrl, copyTextToClipboard } from "../../utils/clipboard.js";
@@ -45,6 +47,7 @@ export function EventDetailsPage() {
   const { showToast } = useToast();
 
   const workspace = useEventWorkspace(eventId);
+  const assistant = useEventAssistant(eventId);
   const {
     event,
     registrations,
@@ -220,6 +223,12 @@ export function EventDetailsPage() {
       to: `${basePath}/analysis`,
       icon: Activity,
     },
+    {
+      id: "assistant",
+      label: "AI Assistant",
+      to: `${basePath}/assistant`,
+      icon: Sparkles,
+    },
   ];
 
   return (
@@ -320,22 +329,9 @@ export function EventDetailsPage() {
         </AlertBanner>
       )}
 
-      {/* Workspace Tabs + Reserved Future Modules */}
-      <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between border-b border-hairline">
-        <Tabs
-          items={tabItems}
-          ariaLabel="Event dashboard sections"
-          className="border-b-0 flex-1"
-        />
-        <div className="flex flex-wrap items-center gap-1.5 pb-2 xl:pb-0">
-          <span
-            aria-disabled="true"
-            className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-1 text-[11px] font-medium text-ink-muted"
-          >
-            <Lock className="h-3 w-3" aria-hidden="true" />
-            AI Assistant (Stage 8)
-          </span>
-        </div>
+      {/* Workspace Navigation Tabs */}
+      <div className="border-b border-hairline">
+        <Tabs items={tabItems} ariaLabel="Event dashboard sections" className="border-b-0" />
       </div>
 
       {/* Active Sub-View */}
@@ -351,6 +347,7 @@ export function EventDetailsPage() {
           eligibility,
           transitioningTo,
           exportingCsv,
+          assistant,
           handleStatusTransition,
           handleCopyLink,
           handleExportCsv,

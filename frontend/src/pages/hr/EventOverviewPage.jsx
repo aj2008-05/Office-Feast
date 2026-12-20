@@ -398,21 +398,27 @@ export function EventOverviewPage() {
         </div>
       </div>
 
-      {/* Stage 8 Reserved Module */}
+      {/* AI Assistant Shortcut */}
       <AlertBanner
         variant="info"
-        title="Analysis & CSV Live • Gemini AI Assistant Reserved (Stage 8)"
+        title="Analysis, CSV Reports & Gemini AI Assistant Ready"
         action={
-          <Link to={`/hr/events/${encodeURIComponent(event.eventId)}/analysis`}>
-            <Button variant="secondary" size="sm">
-              Open Analysis
-            </Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/hr/events/${encodeURIComponent(event.eventId)}/analysis`}>
+              <Button variant="secondary" size="sm">
+                Open Analysis
+              </Button>
+            </Link>
+            <Link to={`/hr/events/${encodeURIComponent(event.eventId)}/assistant`}>
+              <Button variant="primary" size="sm">
+                Ask AI Assistant
+              </Button>
+            </Link>
+          </div>
         }
       >
-        Deterministic event analysis, alert review, execution history, and formula-safe CSV export
-        are available in the Analysis tab and header. The Gemini AI assistant will integrate in
-        Stage 8.
+        Deterministic event analysis, alert review, formula-safe CSV export, and the privacy-safe
+        Gemini AI assistant are active for this event workspace.
       </AlertBanner>
     </div>
   );

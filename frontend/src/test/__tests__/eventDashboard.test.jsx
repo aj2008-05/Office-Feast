@@ -60,9 +60,9 @@ describe("Stage 6 Individual Event Dashboard, Registration Management & Dish Man
     expect(screen.getByText(/Dietary Classification & Preferences/i)).toBeInTheDocument();
     expect(screen.getByText(/Possible Duplicate Submissions for HR Review/i)).toBeInTheDocument();
 
-    // Stage 7 active Analysis tab & Stage 8 reserved indicator without interactive button
+    // Stage 7 Analysis tab & Stage 8 AI Assistant tab are both live links
     expect(screen.getByRole("link", { name: /^Analysis$/i })).toBeInTheDocument();
-    expect(screen.getByText("AI Assistant (Stage 8)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^AI Assistant$/i })).toBeInTheDocument();
 
     // Navigate to fresh empty event and verify empty states across tabs
     await user.click(screen.getByRole("link", { name: /^Events$/i }));
