@@ -1,24 +1,22 @@
-const isProductionBuild = Boolean(import.meta.env.PROD);
+import { isPlaceholderValue, resolveRuntimeEnv } from "./envValidation.js";
 
 /**
  * Centralised frontend environment configuration.
- * Mock mode and mock authentication are hard-disabled in production builds.
+ * - `development` mode: enables mock API by default unless `VITE_USE_MOCK_API=false`.
+ * - `integration` mode: strictly disables mocks and talks to real backend URLs.
+ * - `production` mode: strictly disables mocks and validates required AWS URLs at build time.
  */
-export const ENV = {
-  isProduction: isProductionBuild,
-  isDevelopment: Boolean(import.meta.env.DEV),
-  useMockApi: !isProductionBuild && import.meta.env.VITE_USE_MOCK_API === "true",
-  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, ""),
-  cognitoDomain: (import.meta.env.VITE_COGNITO_DOMAIN || "").replace(/\/+$/, ""),
-  cognitoClientId: import.meta.env.VITE_COGNITO_CLIENT_ID || "",
-  cognitoRedirectUri:
-    import.meta.env.VITE_COGNITO_REDIRECT_URI ||
-    (typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : ""),
-  cognitoLogoutUri:
-    import.meta.env.VITE_COGNITO_LOGOUT_URI ||
-    (typeof window !== "undefined" ? `${window.location.origin}/login` : ""),
-};
+export const ENV = resolveRuntimeEnv(
+  import.meta.env,
+  typeof window !== "undefined" ? window.location.origin : ""
+);
 
 export function isCognitoConfigured() {
-  return Boolean(ENV.cognitoDomain && ENV.cognitoClientId && ENV.cognitoRedirectUri);
+  return Boolean(
+    ENV.cognitoDomain &&
+      !isPlaceholderValue(ENV.cognitoDomain) &&
+      ENV.cognitoClientId &&
+      !isPlaceholderValue(ENV.cognitoClientId) &&
+      ENV.cognitoRedirectUri
+  );
 }

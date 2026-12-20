@@ -6,6 +6,7 @@ import { ToastContainer } from "./components/ui/ToastContainer.jsx";
 import { ToastProvider } from "./state/ToastContext.jsx";
 import { UnsavedChangesProvider } from "./state/UnsavedChangesContext.jsx";
 import { useAuth } from "./hooks/useAuth.js";
+import { ENV } from "./config/env.js";
 import { AccessDeniedPage } from "./pages/auth/AccessDeniedPage.jsx";
 import { AuthCallbackPage } from "./pages/auth/AuthCallbackPage.jsx";
 import { LoginPage } from "./pages/auth/LoginPage.jsx";
@@ -58,7 +59,7 @@ export function App() {
                 </Route>
                 <Route path="/hr/events/:eventId/edit" element={<EditEventPage />} />
                 <Route path="/hr/*" element={<NotFoundPage />} />
-                {import.meta.env.DEV && (
+                {import.meta.env.DEV && ENV.useMockApi && (
                   <Route path="/dev/ui-kit" element={<DesignSystemGalleryPage />} />
                 )}
               </Route>

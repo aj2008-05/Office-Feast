@@ -19,7 +19,7 @@ export function HrLayout({ children }) {
     { to: "/hr/events/new", label: "Create Event", icon: PlusCircle },
   ];
 
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && ENV.useMockApi) {
     navItems.push({ to: "/dev/ui-kit", label: "UI Components", icon: Palette });
   }
 

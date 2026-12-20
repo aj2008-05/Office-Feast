@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:integration": "vite --mode integration",
     "build": "vite build",
+    "build:integration": "vite build --mode integration",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
