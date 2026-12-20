@@ -5,5 +5,13 @@
     "build": "npm run build",
     "output_directory": "dist"
   },
+  "routes": {
+    "/login": { "to": "/index.html" },
+    "/auth/callback": { "to": "/index.html" },
+    "/access-denied": { "to": "/index.html" },
+    "/hr": { "to": "/index.html" },
+    "/hr/*": { "to": "/index.html" },
+    "/register/*": { "to": "/index.html" }
+  },
   "spa_fallback": "/index.html"
 }
