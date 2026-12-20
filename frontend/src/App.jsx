@@ -1,0 +1,66 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./auth/AuthContext.jsx";
+import { ProtectedRoute } from "./auth/ProtectedRoute.jsx";
+import { HrLayout } from "./components/layout/HrLayout.jsx";
+import { ToastContainer } from "./components/ui/ToastContainer.jsx";
+import { ToastProvider } from "./state/ToastContext.jsx";
+import { UnsavedChangesProvider } from "./state/UnsavedChangesContext.jsx";
+import { useAuth } from "./hooks/useAuth.js";
+import { AccessDeniedPage } from "./pages/auth/AccessDeniedPage.jsx";
+import { AuthCallbackPage } from "./pages/auth/AuthCallbackPage.jsx";
+import { LoginPage } from "./pages/auth/LoginPage.jsx";
+import { DesignSystemGalleryPage } from "./pages/dev/DesignSystemGalleryPage.jsx";
+import { CreateEventPage } from "./pages/hr/CreateEventPage.jsx";
+import { EditEventPage } from "./pages/hr/EditEventPage.jsx";
+import { EventDetailsPage } from "./pages/hr/EventDetailsPage.jsx";
+import { HrEventsPage } from "./pages/hr/HrEventsPage.jsx";
+import { PublicRegistrationPage } from "./pages/public/PublicRegistrationPage.jsx";
+import { NotFoundPage } from "./pages/NotFoundPage.jsx";
+
+function RootRedirect() {
+  const { isAuthenticated, isForbidden } = useAuth();
+  if (isForbidden) return <Navigate to="/access-denied" replace />;
+  return <Navigate to={isAuthenticated ? "/hr/events" : "/login"} replace />;
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <ToastProvider>
+        <UnsavedChangesProvider>
+          <AuthProvider>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route path="/access-denied" element={<AccessDeniedPage />} />
+
+            {/* Public Employee Registration (No Login Required) */}
+            <Route path="/register/:eventId" element={<PublicRegistrationPage />} />
+
+            {/* Protected HR Workspace */}
+            <Route element={<ProtectedRoute />}>
+              <Route element={<HrLayout />}>
+                <Route path="/hr" element={<Navigate to="/hr/events" replace />} />
+                <Route path="/hr/events" element={<HrEventsPage />} />
+                <Route path="/hr/events/new" element={<CreateEventPage />} />
+                <Route path="/hr/events/:eventId" element={<EventDetailsPage />} />
+                <Route path="/hr/events/:eventId/edit" element={<EditEventPage />} />
+                <Route path="/hr/*" element={<NotFoundPage />} />
+                {import.meta.env.DEV && (
+                  <Route path="/dev/ui-kit" element={<DesignSystemGalleryPage />} />
+                )}
+              </Route>
+            </Route>
+
+            <Route path="*" element={<NotFoundPage isPublicContext />} />
+          </Routes>
+          <ToastContainer />
+        </AuthProvider>
+        </UnsavedChangesProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;
