@@ -341,7 +341,7 @@ export function EventDetailsPage() {
                   <Mail className="h-3.5 w-3.5 text-brand-amber" aria-hidden="true" />
                   Contact Email
                 </dt>
-                <dd className="text-sm font-medium text-ink break-all">{event.organiserEmail}</dd>
+                <dd className="text-sm font-medium text-ink break-words">{event.organiserEmail}</dd>
               </div>
 
               {event.organiserPhone && (

@@ -79,6 +79,9 @@ export function TagInput({
             setDraft(e.target.value);
             if (localError) setLocalError("");
           }}
+          onBlur={() => {
+            if (normalizeText(draft)) addTag(draft);
+          }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-invalid={Boolean(displayedError)}
