@@ -398,10 +398,21 @@ export function EventOverviewPage() {
         </div>
       </div>
 
-      {/* Reserved Future Stages */}
-      <AlertBanner variant="info" title="Upcoming Event Modules Reserved (Stages 7–8)">
-        Python deterministic analysis, outdated-analysis alerts, CSV report export (Stage 7), and
-        the Gemini AI assistant (Stage 8) are reserved for their upcoming stages.
+      {/* Stage 8 Reserved Module */}
+      <AlertBanner
+        variant="info"
+        title="Analysis & CSV Live • Gemini AI Assistant Reserved (Stage 8)"
+        action={
+          <Link to={`/hr/events/${encodeURIComponent(event.eventId)}/analysis`}>
+            <Button variant="secondary" size="sm">
+              Open Analysis
+            </Button>
+          </Link>
+        }
+      >
+        Deterministic event analysis, alert review, execution history, and formula-safe CSV export
+        are available in the Analysis tab and header. The Gemini AI assistant will integrate in
+        Stage 8.
       </AlertBanner>
     </div>
   );

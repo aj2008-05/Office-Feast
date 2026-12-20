@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildEventCsv } from "../../utils/csvExport.js";
+import { buildCsvFilename, buildEventCsv, sanitizeCsvText } from "../../utils/csvExport.js";
 
 describe("CSV export builder (API_CONTRACT §10)", () => {
-  const event = { eventId: "evt_1", eventName: 'Potluck "2027"' };
+  const event = { eventId: "evt_1", eventName: 'Potluck "2027"', eventDate: "2027-01-15" };
 
   it("generates exact 11-column CRLF CSV, neutralising formulas and preserving 0-dish rows", () => {
     const registrations = [
@@ -13,6 +13,9 @@ describe("CSV export builder (API_CONTRACT §10)", () => {
         department: "Engineering",
         rsvpStatus: "Attending",
         bringingDish: true,
+        dietaryPreferences: ["Vegan"],
+        allergies: ["Peanuts"],
+        comments: "Sensitive note excluded from CSV",
       },
       {
         registrationId: "reg_2",
@@ -53,14 +56,39 @@ describe("CSV export builder (API_CONTRACT §10)", () => {
     );
     expect(lines[2]).toContain('"\' +Chutney"');
     expect(lines[3]).toBe('"evt_1","Potluck ""2027""","reg_2","Sam","","Attending","false","","","",""');
+    expect(csv).not.toContain("Vegan");
+    expect(csv).not.toContain("Peanuts");
+    expect(csv).not.toContain("Sensitive note excluded from CSV");
   });
 
-  it("aborts when a dish has no matching parent registration", () => {
+  it("neutralises leading tab, CR, LF, @, - and handles empty events cleanly", () => {
+    expect(sanitizeCsvText("@SUM(1,2)")).toBe("'@SUM(1,2)");
+    expect(sanitizeCsvText("  -100")).toBe("'  -100");
+    expect(sanitizeCsvText("\tcmd")).toBe("'\tcmd");
+    expect(sanitizeCsvText("\ncmd")).toBe("'\ncmd");
+    expect(sanitizeCsvText("Rahul Sharma")).toBe("Rahul Sharma");
+
+    const emptyCsv = buildEventCsv({ event, registrations: [], dishes: [] });
+    expect(emptyCsv).toBe(
+      "eventId,eventName,registrationId,employeeName,department,rsvpStatus,bringingDish,dishId,dishName,category,estimatedServings"
+    );
+    expect(buildCsvFilename(event)).toBe("potluck-2027-2027-01-15.csv");
+  });
+
+  it("aborts when a dish has no matching parent registration or event mismatches", () => {
     expect(() =>
       buildEventCsv({
         event,
         registrations: [],
         dishes: [{ dishId: "d1", eventId: "evt_1", registrationId: "missing" }],
+      })
+    ).toThrow(/changed while collecting/i);
+
+    expect(() =>
+      buildEventCsv({
+        event,
+        registrations: [{ registrationId: "r1", employeeName: "Sam", rsvpStatus: "Attending" }],
+        dishes: [{ dishId: "d1", eventId: "other_event", registrationId: "r1" }],
       })
     ).toThrow(/changed while collecting/i);
   });

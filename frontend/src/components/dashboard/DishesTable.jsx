@@ -316,7 +316,8 @@ export function DishesTable({
                       </p>
                     </div>
                     <Badge variant="neutral" className="tabular-nums">
-                      Est. {dish.estimatedServings} servings
+                      Est. {dish.estimatedServings} serving
+                      {dish.estimatedServings === 1 ? "" : "s"}
                     </Badge>
                   </div>
 

@@ -305,7 +305,7 @@ export function PublicRegistrationPage() {
                             </p>
                             <p className="mt-0.5 text-ink-secondary">
                               {dish.dietaryClassification?.[0]} • Est. {dish.estimatedServings}{" "}
-                              servings
+                              serving{Number(dish.estimatedServings) === 1 ? "" : "s"}
                               {dish.declaredAllergens?.length > 0
                                 ? ` • Allergens: ${dish.declaredAllergens.join(", ")}`
                                 : ""}

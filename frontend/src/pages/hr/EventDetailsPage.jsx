@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, useOutlet, useNavigate, useParams } from "react-router-dom";
 import {
+  Activity,
   ArrowLeft,
+  Download,
   LayoutDashboard,
   Lock,
   Pencil,
@@ -11,9 +13,11 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { apiClient } from "../../api/apiClient.js";
+import { fetchConsistentEventSnapshot } from "../../api/paginatedFetch.js";
 import { EventWorkspaceContext, useEventWorkspace } from "../../hooks/useEventWorkspace.js";
 import { useToast } from "../../hooks/useToast.js";
 import { buildPublicRegistrationUrl, copyTextToClipboard } from "../../utils/clipboard.js";
+import { buildCsvFilename, buildEventCsv, triggerCsvDownload } from "../../utils/csvExport.js";
 import { formatIstDateTime } from "../../utils/formatters.js";
 import { getEventTransitionEligibility } from "../../utils/validation.js";
 import { AlertBanner } from "../../components/ui/AlertBanner.jsx";
@@ -59,6 +63,7 @@ export function EventDetailsPage() {
 
   const [actionError, setActionError] = useState("");
   const [transitioningTo, setTransitioningTo] = useState("");
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -121,6 +126,37 @@ export function EventDetailsPage() {
     }
   };
 
+  const handleExportCsv = async () => {
+    if (!event || exportingCsv) return;
+    setExportingCsv(true);
+    setActionError("");
+    try {
+      const snapshot = await fetchConsistentEventSnapshot(apiClient, event.eventId);
+      const csvContent = buildEventCsv({
+        event: snapshot.event,
+        registrations: snapshot.registrations,
+        dishes: snapshot.dishes,
+      });
+      const filename = buildCsvFilename(snapshot.event);
+      triggerCsvDownload(csvContent, filename);
+      showToast({
+        title: "CSV report exported",
+        description: `Downloaded ${filename} across ${snapshot.registrations.length} registration(s).`,
+        variant: "success",
+      });
+    } catch (err) {
+      const msg = err.message || "Unable to complete CSV export. No partial file was downloaded.";
+      setActionError(`CSV export aborted: ${msg}`);
+      showToast({
+        title: "CSV export failed",
+        description: msg,
+        variant: "danger",
+      });
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -178,6 +214,12 @@ export function EventDetailsPage() {
       icon: UtensilsCrossed,
       count: dishes.length,
     },
+    {
+      id: "analysis",
+      label: "Analysis",
+      to: `${basePath}/analysis`,
+      icon: Activity,
+    },
   ];
 
   return (
@@ -219,6 +261,16 @@ export function EventDetailsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              size="md"
+              loading={exportingCsv}
+              onClick={handleExportCsv}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </Button>
+
             {eligibility.canEdit && (
               <Link to={`${basePath}/edit`}>
                 <Button variant="secondary" size="md">
@@ -281,13 +333,6 @@ export function EventDetailsPage() {
             className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-1 text-[11px] font-medium text-ink-muted"
           >
             <Lock className="h-3 w-3" aria-hidden="true" />
-            Analysis (Stage 7)
-          </span>
-          <span
-            aria-disabled="true"
-            className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-1 text-[11px] font-medium text-ink-muted"
-          >
-            <Lock className="h-3 w-3" aria-hidden="true" />
             AI Assistant (Stage 8)
           </span>
         </div>
@@ -305,8 +350,10 @@ export function EventDetailsPage() {
           duplicateRegistrationIds,
           eligibility,
           transitioningTo,
+          exportingCsv,
           handleStatusTransition,
           handleCopyLink,
+          handleExportCsv,
           refresh,
         }}
       >

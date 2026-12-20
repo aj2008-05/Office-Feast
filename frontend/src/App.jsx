@@ -12,6 +12,7 @@ import { LoginPage } from "./pages/auth/LoginPage.jsx";
 import { DesignSystemGalleryPage } from "./pages/dev/DesignSystemGalleryPage.jsx";
 import { CreateEventPage } from "./pages/hr/CreateEventPage.jsx";
 import { EditEventPage } from "./pages/hr/EditEventPage.jsx";
+import { EventAnalysisPage } from "./pages/hr/EventAnalysisPage.jsx";
 import { EventDetailsPage } from "./pages/hr/EventDetailsPage.jsx";
 import { EventDishesPage } from "./pages/hr/EventDishesPage.jsx";
 import { EventOverviewPage } from "./pages/hr/EventOverviewPage.jsx";
@@ -51,6 +52,7 @@ export function App() {
                   <Route index element={<EventOverviewPage />} />
                   <Route path="registrations" element={<EventRegistrationsPage />} />
                   <Route path="dishes" element={<EventDishesPage />} />
+                  <Route path="analysis" element={<EventAnalysisPage />} />
                 </Route>
                 <Route path="/hr/events/:eventId/edit" element={<EditEventPage />} />
                 <Route path="/hr/*" element={<NotFoundPage />} />
