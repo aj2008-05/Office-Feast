@@ -151,6 +151,10 @@ activemq-data/
 
 # Environments
 .env
+# Keep local frontend files ignored even on branches without frontend/.gitignore.
+/frontend/node_modules/
+/frontend/.env.local
+/frontend/.env.*.local
 .envrc
 .venv
 env/
