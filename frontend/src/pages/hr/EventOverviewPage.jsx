@@ -23,6 +23,7 @@ import { DietaryBreakdownChart } from "../../components/charts/DietaryBreakdownC
 import { DuplicateReviewBanner } from "../../components/dashboard/DuplicateReviewBanner.jsx";
 import { RecentActivityList } from "../../components/dashboard/RecentActivityList.jsx";
 import { StatCard } from "../../components/dashboard/StatCard.jsx";
+import { ChristmasTree } from "../../components/dashboard/ChristmasTree.jsx";
 import { AlertBanner } from "../../components/ui/AlertBanner.jsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/Card.jsx";
@@ -91,6 +92,8 @@ export function EventOverviewPage() {
   return (
     <div className="space-y-6">
       <DuplicateReviewBanner duplicateGroups={duplicateGroups} />
+
+      <ChristmasTree key={event.eventId} count={metrics.totalRegistrations} />
 
       {/* Live Attendance & Registration KPIs */}
       <section aria-label="Event Overview Metrics" className="space-y-4">

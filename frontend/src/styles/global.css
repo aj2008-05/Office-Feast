@@ -1,3 +1,9 @@
+.feast-tree {
+  background: url("../assets/frost.svg") left center / 270px auto no-repeat,
+    radial-gradient(ellipse at 28% 90%, #196875, #102e51 72%);
+}
+.tree-glow { filter: drop-shadow(0 0 4px #ffd574); }
+
 @layer base {
   html {
     font-family: var(--font-sans);
