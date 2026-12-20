@@ -146,6 +146,12 @@
     animation: winter-snow 18s linear infinite;
   }
 }
+[data-snowfall="false"] :is(.winter-brand, .winter-public, .winter-events)::before {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-switch { display: none; }
+}
 @keyframes winter-snow {
   to { background-position: 0 240px; }
 }

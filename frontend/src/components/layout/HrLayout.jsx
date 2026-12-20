@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { CalendarDays, LogOut, Menu, Palette, PlusCircle, X } from "lucide-react";
 import brandMark from "../../assets/brandMark.svg";
+import { SnowfallToggle, useSnowfall } from "./SnowfallToggle.jsx";
 import { ENV } from "../../config/env.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { useUnsavedChanges } from "../../state/UnsavedChangesContext.jsx";
@@ -9,6 +10,7 @@ import { Badge } from "../ui/Badge.jsx";
 import { Button } from "../ui/Button.jsx";
 
 export function HrLayout({ children }) {
+  const snow = useSnowfall();
   const { user, signOut } = useAuth();
   const { confirmNavigation } = useUnsavedChanges();
   const navigate = useNavigate();
@@ -107,6 +109,7 @@ export function HrLayout({ children }) {
             );
           })}
         </nav>
+        <SnowfallToggle {...snow} />
       </div>
 
       <div className="winter-friend" aria-hidden="true" />
@@ -135,7 +138,7 @@ export function HrLayout({ children }) {
   );
 
   return (
-    <div className="winter-world min-h-screen bg-canvas flex flex-col md:flex-row">
+    <div data-snowfall={snow.enabled} className="winter-world min-h-screen bg-canvas flex flex-col md:flex-row">
       <a
         href="#hr-main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand-slate focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"

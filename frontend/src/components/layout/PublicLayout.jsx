@@ -1,12 +1,14 @@
 import brandMark from "../../assets/brandMark.svg";
+import { SnowfallToggle, useSnowfall } from "./SnowfallToggle.jsx";
 
 /**
  * Stripped-down mobile-first layout for employees.
  * Intentionally contains ZERO HR links or management navigation.
  */
 export function PublicLayout({ children }) {
+  const snow = useSnowfall();
   return (
-    <div className="winter-world min-h-screen bg-canvas flex flex-col">
+    <div data-snowfall={snow.enabled} className="winter-world min-h-screen bg-canvas flex flex-col">
       <header className="winter-public">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -22,6 +24,7 @@ export function PublicLayout({ children }) {
           </div>
         </div>
       </header>
+      <div className="mt-4"><SnowfallToggle {...snow} /></div>
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 sm:py-8">{children}</main>
 

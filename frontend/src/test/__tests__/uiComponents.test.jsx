@@ -9,6 +9,23 @@ import { TagInput } from "../../components/ui/TagInput.jsx";
 import { LoginPage } from "../../pages/auth/LoginPage.jsx";
 import { PublicRegistrationPage } from "../../pages/public/PublicRegistrationPage.jsx";
 import { ToastProvider } from "../../state/ToastContext.jsx";
+import { AuthLayout } from "../../components/layout/AuthLayout.jsx";
+import { PublicLayout } from "../../components/layout/PublicLayout.jsx";
+
+it("remembers the snowfall setting across layouts", async () => {
+  const user = userEvent.setup();
+  const control = () => screen.getByRole("switch", { name: "Snowfall" });
+  const login = render(<AuthLayout />);
+  expect(control()).toBeChecked();
+  await user.click(control());
+  expect(control()).not.toBeChecked();
+  login.unmount();
+  render(<PublicLayout />);
+  expect(control()).not.toBeChecked();
+  await user.click(control());
+  expect(control()).toBeChecked();
+  localStorage.removeItem("office-feast-snowfall");
+});
 
 describe("Stage 2 core routing and UI primitives", () => {
   it("redirects unauthenticated HR routes to /login", () => {
