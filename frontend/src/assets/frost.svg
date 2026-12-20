@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="310" height="240" viewBox="0 0 310 240">
+  <defs>
+    <path id="arm" d="M0 0V-15M-4-11L0-7 4-11"/>
+    <g id="crystal" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round">
+      <use href="#arm"/><use href="#arm" transform="rotate(60)"/><use href="#arm" transform="rotate(120)"/>
+      <use href="#arm" transform="rotate(180)"/><use href="#arm" transform="rotate(240)"/><use href="#arm" transform="rotate(300)"/>
+    </g>
+  </defs>
+  <use href="#crystal" transform="translate(42 61) rotate(16)"/>
+  <use href="#crystal" transform="translate(192 193) rotate(-10) scale(.65)"/>
+  <use href="#crystal" transform="translate(271 91) scale(.45)"/>
+  <path stroke="#fff" stroke-width="4" stroke-linecap="round" d="M18 155h0M88 211h0M149 50h0M220 117h0M296 9h0M111 128h0"/>
+  <path stroke="#fff" stroke-width="2" stroke-linecap="round" d="M13 19h0M90 40h0M175 109h0M226 25h0M269 187h0M140 230h0M84 165h0M49 116h0M295 144h0"/>
+</svg>

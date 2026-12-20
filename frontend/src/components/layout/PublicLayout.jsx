@@ -6,7 +6,7 @@ import brandMark from "../../assets/brandMark.svg";
  */
 export function PublicLayout({ children }) {
   return (
-    <div className="min-h-screen bg-canvas flex flex-col">
+    <div className="winter-world min-h-screen bg-canvas flex flex-col">
       <header className="winter-public">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-2.5">

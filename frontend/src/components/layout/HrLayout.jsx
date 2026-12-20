@@ -46,7 +46,7 @@ export function HrLayout({ children }) {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between">
+    <div className="winter-sidebar flex h-full flex-col overflow-y-auto">
       <div>
         <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -109,6 +109,7 @@ export function HrLayout({ children }) {
         </nav>
       </div>
 
+      <div className="winter-friend" aria-hidden="true" />
       <div className="border-t border-hairline p-4 space-y-3">
         {user && (
           <div className="rounded-lg border border-hairline bg-subtle/70 px-3 py-2.5 space-y-1">
@@ -134,7 +135,7 @@ export function HrLayout({ children }) {
   );
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col md:flex-row">
+    <div className="winter-world min-h-screen bg-canvas flex flex-col md:flex-row">
       <a
         href="#hr-main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand-slate focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"

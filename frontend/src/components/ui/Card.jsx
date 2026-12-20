@@ -1,7 +1,7 @@
 export function Card({ className = "", children, ...props }) {
   return (
     <div
-      className={`rounded-[10px] border border-hairline bg-surface ${className}`}
+      className={`winter-card rounded-[10px] border border-hairline bg-surface ${className}`}
       {...props}
     >
       {children}

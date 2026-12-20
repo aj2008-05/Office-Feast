@@ -80,3 +80,83 @@
   .winter-public { background-size: auto 36px; }
   .winter-brand { min-height: 190px; }
 }
+
+/* Keep the snowy landscape behind the content, even on long forms. */
+.winter-world, .winter-login {
+  background: url("../assets/frost.svg") center top repeat,
+    radial-gradient(ellipse at 85% 0%, #b8f5ed, transparent 52%),
+    linear-gradient(155deg, #a9d2f2, #e5f5ff 55%, #bcdcf6);
+  background-attachment: fixed;
+}
+
+.winter-login {
+  background: url("../assets/frost.svg") repeat,
+    radial-gradient(ellipse at 15% 30%, #21898e, transparent 52%),
+    linear-gradient(155deg, #102747, #275881 57%, #96d4ec);
+}
+
+.winter-sidebar {
+  background: linear-gradient(white, #effaff 35%, #b5dff6 75%);
+}
+.winter-sidebar > :last-child { background: white; }
+.winter-friend {
+  flex: 1 0 0;
+  background: url("../assets/snowman.svg") center bottom / 100% auto no-repeat,
+    url("../assets/frost.svg") center / 220px auto repeat;
+}
+@media (max-height: 620px) {
+  .winter-friend { background-size: auto 100%, 220px auto; }
+}
+
+.winter-card {
+  border-radius: 1.15rem;
+  border-color: #b1d4e7;
+  box-shadow: 0 6px 18px #173e6610, 0 2px 3px #17466208;
+}
+.winter-card > .border-b:first-child {
+  background: linear-gradient(110deg, #f6fcff, #e3f6ff);
+  border-radius: 1.1rem 1.1rem 0 0;
+}
+
+.winter-brand, .winter-public, .winter-events {
+  position: relative;
+  isolation: isolate;
+  background-color: #102e51;
+  box-shadow: 0 5px 0 #fff, 0 12px 24px #12486a24;
+}
+.winter-brand::before, .winter-public::before, .winter-events::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: url("../assets/frost.svg") repeat;
+  opacity: .52;
+  mask-image: linear-gradient(90deg, #0003, black 70%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .winter-brand::before, .winter-public::before, .winter-events::before {
+    animation: winter-snow 18s linear infinite;
+  }
+}
+@keyframes winter-snow {
+  to { background-position: 0 240px; }
+}
+
+.winter-public {
+  min-height: 112px;
+  background-size: auto 112px;
+}
+.winter-public > div { min-height: inherit; }
+.winter-world > footer { background: #f6fcff; }
+.winter-world > header:not(.winter-public) {
+  background: url("../assets/frost.svg") center / 170px auto, #def4ff;
+}
+@media (max-width: 640px) {
+  .winter-public {
+    min-height: 132px;
+    background-size: auto 82px;
+  }
+  .winter-public > div { min-height: 0; }
+}
