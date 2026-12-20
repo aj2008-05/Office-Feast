@@ -1,0 +1,32 @@
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--bg-canvas);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+  }
+
+  /* Consistent tabular alignment for numeric metrics and timestamps */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Accessible visible keyboard focus ring */
+  *:focus-visible {
+    outline: 2px solid var(--brand-amber);
+    outline-offset: 2px;
+  }
+
+  /* Prevent horizontal page overflow on narrow mobile screens */
+  body {
+    overflow-x: hidden;
+  }
+}
